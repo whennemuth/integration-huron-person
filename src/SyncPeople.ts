@@ -15,6 +15,7 @@ import { PushedChanges } from './delta-strategy/PushedChanges';
 import { PreviousStateSource, previousStateSourceOf } from './delta-strategy/PreviousStateSource';
 import { AxiosResponseStreamFilter, ResponseProcessor } from './stream/AxiosResponseStreamFilter';
 import { ApiRetryStrategy } from './ApiRetryStrategy';
+import { loggableError } from './LoggableError';
 
 export { AxiosResponseStreamFilter as PersonDataSourceResponseStreamFilter } from './stream/AxiosResponseStreamFilter';
 
@@ -249,7 +250,7 @@ class HuronPersonIntegration {
 
       return result;
     } catch (error) {
-      console.error(`✗ ${taskName} failed:`, error);
+      console.error(`✗ ${taskName} failed:`, loggableError(error));
       throw error;
     } finally {
       // Custom per-person async processing (dependency injection - only runs if provided).
@@ -340,7 +341,7 @@ async function main() {
     await integration.run();
     process.exit(0);
   } catch (error) {
-    console.error('Integration failed:', error);
+    console.error('Integration failed:', loggableError(error));
     process.exit(1);
   }
 }

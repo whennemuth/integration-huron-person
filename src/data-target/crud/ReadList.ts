@@ -5,6 +5,7 @@ import { getLocalConfig } from '../../Utils';
 import { ApiClientForJWT, EndpointConfigForJWT, TargetApiErrorEventProcessor } from '../ApiClientForJWT';
 import { BuildQueryOptions, QueryBuilder } from '../QueryBuilder';
 import { TestEnvironment } from 'integration-core';
+import { loggableError } from '../../LoggableError';
 
 /**
  * Interface for List Type (the list definition itself)
@@ -309,7 +310,7 @@ export class ReadList {
 
       return response.data.length > 0 ? response.data[0] : undefined;
     } catch (error) {
-      console.error(`Failed to read list type with ID ${listId}:`, error);
+      console.error(`Failed to read list type with ID ${listId}:`, loggableError(error));
       throw error;
     }
   }
@@ -334,7 +335,7 @@ export class ReadList {
 
       return response.data.length > 0 ? response.data[0] : undefined;
     } catch (error) {
-      console.error(`Failed to read list type with name ${listName}:`, error);
+      console.error(`Failed to read list type with name ${listName}:`, loggableError(error));
       throw error;
     }
   }
@@ -523,7 +524,7 @@ async function main() {
     }
 
   } catch (error) {
-    console.error('Error executing list operation:', error);
+    console.error('Error executing list operation:', loggableError(error));
     process.exit(1);
   }
 }

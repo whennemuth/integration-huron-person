@@ -7,6 +7,7 @@ import { EndpointConfigForApiKey } from './ApiClientForApiKey';
 import { BuCdmDataSource } from './DataSource';
 import { getLocalConfig } from '../Utils';
 import { ApiRetryStrategy } from '../ApiRetryStrategy';
+import { loggableError } from '../LoggableError';
 
 /**
  * DataSource implementation for fetching single person data from Boston University CDMAPI
@@ -95,7 +96,7 @@ async function main() {
 
     process.exit(0);
   } catch (error) {
-    console.error('DataSource failed:', error);
+    console.error('DataSource failed:', loggableError(error));
     process.exit(1);
   }
 }

@@ -7,6 +7,7 @@ import { EndpointConfigForApiKey } from './ApiClientForApiKey';
 import { BuCdmDataSource } from './DataSource';
 import { getLocalConfig } from '../Utils';
 import { ApiRetryStrategy } from '../ApiRetryStrategy';
+import { loggableError } from '../LoggableError';
 
 /**
  * DataSource implementation for fetching bulk people data from Boston University CDM API
@@ -102,7 +103,7 @@ async function main() {
 
     process.exit(0);
   } catch (error) {
-    console.error('Error fetching people data:', error);
+    console.error('Error fetching people data:', loggableError(error));
   }
 }
 

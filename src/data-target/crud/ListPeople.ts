@@ -3,6 +3,7 @@ import { ConfigManager } from "../../config/ConfigManager";
 import { HuronPerson } from "./Person";
 import { ReadPeople, ReadPeopleOptions } from "./ReadPeople";
 import { TestEnvironment } from 'integration-core';
+import { loggableError } from '../../LoggableError';
 
 /**
  * Class for listing multiple people from the Huron API. Intended for retrieval of large sets
@@ -116,7 +117,7 @@ if (require.main === module) {
       }
           
     } catch (error) {
-      console.error('Error listing people:', error);
+      console.error('Error listing people:', loggableError(error));
     }
   })();
 }

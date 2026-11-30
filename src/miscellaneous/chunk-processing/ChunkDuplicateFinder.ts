@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { TestEnvironment } from 'integration-core';
 import { AbstractChunkProcessor, ChunkProcessorConfig } from './AbstractChunkProcessor';
+import { loggableError } from '../../LoggableError';
 
 /**
  * ChunkDuplicateFinder scans all NDJSON chunk files in an S3 directory (a single
@@ -86,7 +87,7 @@ export class ChunkDuplicateFinder extends AbstractChunkProcessor {
           this.personIdOccurrences.set(personid, [fileKey]);
         }
       } catch (error) {
-        console.error(`Error parsing JSON line from ${fileKey}:`, error);
+        console.error(`Error parsing JSON line from ${fileKey}:`, loggableError(error));
         // Continue processing other lines
       }
     }
@@ -125,7 +126,7 @@ export class ChunkDuplicateFinder extends AbstractChunkProcessor {
       fs.writeFileSync(this.outputFilePath, JSON.stringify(report, null, 2), 'utf-8');
       console.log(`Successfully saved duplicate report to ${this.outputFilePath}`);
     } catch (error) {
-      console.error(`Error writing output file ${this.outputFilePath}:`, error);
+      console.error(`Error writing output file ${this.outputFilePath}:`, loggableError(error));
       throw error;
     }
   }

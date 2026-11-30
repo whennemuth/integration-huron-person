@@ -334,6 +334,14 @@ there rather than as a `CrudOperation.UPSERT` to avoid a change to `integration-
 
 ## Patterns to Follow
 
+### Logging Errors
+Never log an error object as it is (`console.error('...', error)`), and never `JSON.stringify(error, null, 2)`: an
+AxiosError carries its request configuration, so the source API key (`x-api-key`) or the target's bearer token reaches
+the logs, and a multi-line dump becomes one log entry per line. Log `loggableError(error)` (`src/LoggableError.ts`,
+exported from the package): single-line JSON of the error's name, message, code, request method and URL, status and
+stack, with credential headers, query parameters and fields redacted and the request body and auth left out. Tests:
+`test/LoggableError.test.ts`.
+
 ### Adding a New Harness
 1. Create module in appropriate src/ subdirectory
 2. Implement main functionality

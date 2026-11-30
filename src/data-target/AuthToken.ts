@@ -2,6 +2,7 @@ import axios, { AxiosResponse } from 'axios';
 import { ConfigManager } from '../config/ConfigManager';
 import { EndpointConfigForJWT } from './ApiClientForJWT';
 import { TestEnvironment } from 'integration-core';
+import { loggableError } from '../LoggableError';
 
 type TokenAuthConfig = {
   authMethod: 'externalToken';
@@ -71,7 +72,7 @@ async function main() {
     const token = await authToken.authenticate();
     console.log('Retrieved JWT token:', token);
   } catch (error) {
-    console.error('Error during authentication:', error);
+    console.error('Error during authentication:', loggableError(error));
   }
 }
 

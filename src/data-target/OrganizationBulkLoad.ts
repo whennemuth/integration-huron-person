@@ -5,6 +5,7 @@ import { getLocalConfig, removeNullValues, setFileLogging } from '../Utils';
 import { HuronOrganization } from './crud/Organization';
 import { ReadOrganizations } from './crud/ReadOrganizations';
 import { HuronOrganizationDataTarget, OnExistingOrganization, UpsertOneParms } from './OrganizationDataTarget';
+import { loggableError } from '../LoggableError';
 
 /** The part of HuronOrganizationDataTarget that the bulk load depends on */
 export type OrganizationUpserter = {
@@ -467,7 +468,7 @@ if (require.main === module) {
   }
 
   main().catch(error => {
-    console.error('Organization bulk load failed:', error);
+    console.error('Organization bulk load failed:', loggableError(error));
     process.exitCode = 1;
   });
 }

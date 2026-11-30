@@ -10,6 +10,7 @@ export { IApiClient } from '../src/ApiClient';
 export type { ApiRetryStrategy } from '../src/ApiRetryStrategy';
 export { AxiosResponseStreamFilter, ResponseProcessor } from '../src/stream/AxiosResponseStreamFilter';
 export * from '../src/Utils';
+export { loggableError, describeError, redactHeaders, redactUrl, REDACTED } from '../src/LoggableError';
 export { HashMapMerger } from '../src/delta-strategy/merging/HashMapMerger';
 export type { KeyHashPair, MergeResult } from '../src/delta-strategy/merging/HashMapMerger';
 

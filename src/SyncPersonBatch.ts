@@ -12,6 +12,7 @@ import { CreateStrategyParams, DeltaStrategyFactory } from './delta-strategy/Del
 import { previousStateSourceFromEnvironment } from './delta-strategy/PreviousStateSource';
 import { personPrimaryKeyFields, PersonSyncParams, SinglePersonSync } from './SyncPerson';
 import { setFileLogging } from './Utils';
+import { loggableError } from './LoggableError';
 
 type BatchPersonSyncParams = PersonSyncParams & {
   buids: string[];
@@ -272,7 +273,7 @@ export async function main(params?: MainParams): Promise<void> {
     await batchSync.syncAll();
   }
   catch (error) {
-    console.error('Multiple Person Sync failed:', error);
+    console.error('Multiple Person Sync failed:', loggableError(error));
     process.exit(1);
   }
 }

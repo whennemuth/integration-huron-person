@@ -6,6 +6,7 @@ import { getDataMapper } from "../../data-mapper/DataMapper";
 import { BasicCache } from "../../Cache";
 import { SinglePersonSync } from "../../SyncPerson";
 import { DeltaStrategyFactory } from "../DeltaStrategyFactory";
+import { loggableError } from '../../LoggableError';
 
 /**
  * Delta strategy implementation for upsert operations. Unlike traditional delta strategies that
@@ -148,7 +149,7 @@ async function main() {
     console.log('Delta Result:', JSON.stringify(deltaResult, null, 2));
 
   } catch (error) {
-    console.error('Integration failed:', error);
+    console.error('Integration failed:', loggableError(error));
     process.exit(1);
   }
 }

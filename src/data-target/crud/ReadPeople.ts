@@ -7,6 +7,7 @@ import { BuildQueryOptions, FilterSpec, QueryBuilder } from '../QueryBuilder';
 import { SchemaPath } from '../SchemaBroker';
 import { FilterFields, SortFields, HuronPerson } from './Person';
 import { TestEnvironment } from 'integration-core';
+import { loggableError } from '../../LoggableError';
 
 /**
  * Response structure for bulk person retrieval
@@ -354,7 +355,7 @@ async function main() {
     console.log(`Retrieved ${Array.isArray(personData) ? personData.length : 1} person records.`);
     console.log(JSON.stringify(personData, null, 2));
   } catch (error) {
-    console.error('Error retrieving people data:', error);
+    console.error('Error retrieving people data:', loggableError(error));
   }
 }
 

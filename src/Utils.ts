@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { loggableError } from './LoggableError';
 
 export const isEmpty = (obj: any): boolean => {
   if(obj == null || obj == undefined) {
@@ -252,7 +253,7 @@ export const getLocalConfig = (params?: { projectFolder?: string, configFileName
     return require('path').resolve(workspaceFolder, `./${configFileName}`);
   }
   catch (error) {
-    console.error('Error determining local config path:', error);
+    console.error('Error determining local config path:', loggableError(error));
     return undefined;
   }
 }

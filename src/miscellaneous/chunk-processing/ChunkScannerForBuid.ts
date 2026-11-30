@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import { S3Client, SelectObjectContentCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { TestEnvironment } from 'integration-core';
 import { AbstractChunkProcessor, ChunkProcessorConfig } from './AbstractChunkProcessor';
+import { loggableError } from '../../LoggableError';
 
 export type ChunkScannerConfig = ChunkProcessorConfig & {
   stopWhenFound?: boolean; // Optional flag to stop scanning after finding the first match (default: true)
@@ -92,7 +93,7 @@ export class ChunkScanner extends AbstractChunkProcessor {
 
       return false;
     } catch (error) {
-      console.error(`Error scanning file ${fileKey} for BUID ${buid}:`, error);
+      console.error(`Error scanning file ${fileKey} for BUID ${buid}:`, loggableError(error));
       return false;
     }
   };
@@ -141,7 +142,7 @@ export class ChunkScanner extends AbstractChunkProcessor {
         continuationToken = listResponse.NextContinuationToken;
       }
     } catch (error) {
-      console.error(`Error listing directory ${directoryKey}:`, error);
+      console.error(`Error listing directory ${directoryKey}:`, loggableError(error));
     }
 
     return foundFiles;
@@ -218,7 +219,7 @@ export class ChunkScanner extends AbstractChunkProcessor {
       return undefined;
     } 
     catch (error) {
-      console.error(`Error retrieving person data for BUID ${buid} from file ${fileKey}:`, error);
+      console.error(`Error retrieving person data for BUID ${buid} from file ${fileKey}:`, loggableError(error));
       return undefined;
     }
   }
@@ -242,7 +243,7 @@ export class ChunkScanner extends AbstractChunkProcessor {
       fs.writeFileSync(outputFilename, JSON.stringify(personData, null, 2));
     }
     catch (error) {
-      console.error(`Error saving file ${outputFilename}:`, error);
+      console.error(`Error saving file ${outputFilename}:`, loggableError(error));
     }
   }
 }

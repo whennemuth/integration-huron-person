@@ -7,6 +7,7 @@ import { ApiClientForJWT, EndpointConfigForJWT, TargetApiErrorEventProcessor } f
 import { BuildQueryOptions, FilterSpec, QueryBuilder } from '../QueryBuilder';
 import { SchemaPath } from '../SchemaBroker';
 import { HuronOrganization } from './Organization';
+import { loggableError } from '../../LoggableError';
 
 /**
  * Response structure for bulk organization retrieval
@@ -277,7 +278,7 @@ async function main() {
         console.log(`Invalid task specified: ${task || 'undefined'}. Please set HURON_ORGS_TASK to one of the following: all, in, paginate, filter, sort`);
     }
   } catch (error) {
-    console.error('Error reading organizations:', error);
+    console.error('Error reading organizations:', loggableError(error));
   }
 }
 

@@ -7,6 +7,7 @@ import { getLocalConfig } from "../Utils";
 import { getDataMapper } from "../data-mapper/DataMapper";
 import { ReverseDataMapper } from "../data-mapper/ReverseDataMapper";
 import { SourcePersonParms, TargetPersonParms } from "./SyncEvaluator";
+import { loggableError } from '../LoggableError';
 
 /**
  * This class resets the hash value stored in the hash storage file inside the S3 bucket for 
@@ -146,7 +147,7 @@ if (require.main === module) {
 
       console.log('Hash storage reset completed successfully');
     } catch (error) {
-      console.error('Hash storage reset failed:', error);
+      console.error('Hash storage reset failed:', loggableError(error));
       process.exit(1);
     }
   })();

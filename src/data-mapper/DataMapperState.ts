@@ -3,6 +3,7 @@ import { ConfigManager } from "../config/ConfigManager";
 import { S3Client, GetObjectCommand } from '@aws-sdk/client-s3';
 import { STATES_CSV } from './csv/states-csv';
 import { TestEnvironment } from 'integration-core';
+import { loggableError } from '../LoggableError';
 
 export type StateRow = {
   huronCode: string;
@@ -129,6 +130,6 @@ if(require.main === module) {
       console.log(`${key} => ${JSON.stringify(value)}`);
     }
   }).catch(error => {
-    console.error('Error loading states map:', error);
+    console.error('Error loading states map:', loggableError(error));
   });
 }

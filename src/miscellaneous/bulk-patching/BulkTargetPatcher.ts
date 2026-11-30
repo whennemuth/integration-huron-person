@@ -6,6 +6,7 @@ import { ReadPeople } from "../../data-target/crud/ReadPeople";
 import { HuronPersonDataTarget } from "../../data-target/PersonDataTarget";
 import { getLocalConfig } from '../../Utils';
 import { ConfigManager } from "../../config/ConfigManager";
+import { loggableError } from '../../LoggableError';
 
 export type SelectConfig = {
   filter?: {
@@ -102,7 +103,7 @@ export abstract class AbstractBulkTargetPatcher {
         this.patchedCounter++;
       } 
       catch (error) {
-        console.error(`Error patching person with HRN ${person.hrn}:`, error);
+        console.error(`Error patching person with HRN ${person.hrn}:`, loggableError(error));
       }
     }
 

@@ -314,9 +314,9 @@ async function _main({ config, innerMapper }: { config?: Config; innerMapper?: D
       throw new Error('AUTHORIZED_BUIDS_FILE_PATH environment variable is required for UnassignedOrgEnforcer');
     }
 
-    const standardMapper = await getDataMapper(config, { 
+    const standardMapper = await getDataMapper({ config, staticMapUsage: { 
       orgMap: true, stateMap: true, countryMap: true 
-    });
+    } });
 
     // Create UnassignedOrgEnforcer as innerMapper
     const authorizedBuids = loadAuthorizedBuids(AUTHORIZED_BUIDS_FILE_PATH);

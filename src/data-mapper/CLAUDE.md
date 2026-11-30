@@ -12,6 +12,11 @@ method is **contractually synchronous** (`(rawData, crudOperation?) => Input`).
 This constrains the whole file: no real async work can happen inside
 `map()`/`getMappedData()` without breaking that interface for every consumer.
 
+**Building one**: `getDataMapper({ config, staticMapUsage?, termsDataSource? })` loads the static maps the
+usage asks for and the current terms (`OrgMapper` needs them): from `termsDataSource.fetchRaw()` when given, so a
+caller running many mappers for one sync can fetch the terms once, else from the configured terms endpoint
+(`BuCdmCurrentTermsDataSource`). `HuronPersonIntegration` takes the same `termsDataSource` and passes it on.
+
 **Entry points**:
 - `map(rawData, crudOperation?)` - implements the core interface, delegates to `getMappedData()`
 - `getMappedData({ rawData, personHrn?, crudOperation? })` - the actual per-person

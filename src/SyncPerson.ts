@@ -746,7 +746,7 @@ async function main() {
 
     // Instantiate a single DataMapper to be shared across all syncs in this execution.
     // Use the same static map usage as the bulk sync pipeline, so hashes computed here match its hashes.
-    const dataMapper = await getDataMapper(config, config.preLoadedMaps ?? { orgMap: false, stateMap: true, countryMap: true });
+    const dataMapper = await getDataMapper({ config, staticMapUsage: config.preLoadedMaps ?? { orgMap: false, stateMap: true, countryMap: true } });
 
     // Get environment variables for single person sync
     let { SYNC_BUID, SYNC_CRUD, SYNC_PREVIEW, SYNC_UPDATE_HASH, SYNC_PREVIOUS_STATE_SOURCE } = process.env;

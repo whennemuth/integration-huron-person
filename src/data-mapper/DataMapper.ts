@@ -1,4 +1,4 @@
-import { DataMapper as CoreDataMapper, CrudOperation, Field, FieldDefinition, FieldSet, Input, InputParser, TestEnvironment } from 'integration-core';
+import { DataMapper as CoreDataMapper, CrudOperation, DataSource, Field, FieldDefinition, FieldSet, Input, InputParser, TestEnvironment } from 'integration-core';
 import { BuCdmCurrentTermsDataSource, Term } from '../data-source/CurrentTermsDataSource';
 import { anyEmpty, getLocalConfig, isEmpty, removeEmptyValues } from '../Utils';
 import { AddressMapper, AddressType } from './DataMapperAddress';
@@ -373,7 +373,21 @@ export type StaticMapUsage = { orgMap?: boolean, stateMap?: boolean, countryMap?
  * @param config 
  * @returns 
  */
-export const getDataMapper = async (config: Config, staticMapUsage?: StaticMapUsage): Promise<DataMapper> => {
+/** What getDataMapper() builds a DataMapper from */
+export type GetDataMapperParams = {
+  config: Config;
+  /** Which static maps to load (see getDataMapperMaps()) */
+  staticMapUsage?: StaticMapUsage;
+  /**
+   * Where the current terms come from: its fetchRaw() returns them (Term[]). Without one, they are fetched from the
+   * configured terms endpoint (BuCdmCurrentTermsDataSource). An importer that runs many mappers for one sync can fetch
+   * the terms once and hand each mapper a source that returns that copy.
+   */
+  termsDataSource?: DataSource;
+};
+
+export const getDataMapper = async (params: GetDataMapperParams): Promise<DataMapper> => {
+  const { config, staticMapUsage } = params;
   const maps = await getDataMapperMaps(config, staticMapUsage);
   const { stateMappings, countryMappings, orgMappings } = maps;
   const { orgMap=false } = staticMapUsage ?? {}
@@ -381,8 +395,8 @@ export const getDataMapper = async (config: Config, staticMapUsage?: StaticMapUs
   if(orgMap) {
     orgHrn = (sourceOrgId: string) => orgMappings?.forwardMap.get(sourceOrgId);
   }
-  const termsDataSource = new BuCdmCurrentTermsDataSource({ config });
-  const currentTerms = await termsDataSource.fetchRaw();
+  const termsDataSource = params.termsDataSource ?? new BuCdmCurrentTermsDataSource({ config });
+  const currentTerms: Term[] = await termsDataSource.fetchRaw();
   console.log(`Fetched ${currentTerms.length} current term(s)`);
   return new DataMapper({ 
     currentTerms, 
@@ -423,7 +437,7 @@ export const getPersonFieldSet = async (): Promise<FieldSet> => {
     const { HURON_PERSON_CONFIG_PATH, SYNC_BUID:buid, PRINT_MAPPINGS='false' } = process.env;
     const localConfigPath = HURON_PERSON_CONFIG_PATH || getLocalConfig();
     const config: Config = ConfigManager.getInstance().reset().fromEnvironment().fromFileSystem(localConfigPath).getConfig('person');
-    const dataMapper = await getDataMapper(config, { orgMap: true, stateMap: true, countryMap: true });
+    const dataMapper = await getDataMapper({ config, staticMapUsage: { orgMap: true, stateMap: true, countryMap: true } });
 
     // Optionally print the mappings
     const printMappings = PRINT_MAPPINGS.toLowerCase() === 'true';

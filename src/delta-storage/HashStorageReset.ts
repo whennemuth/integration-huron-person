@@ -162,9 +162,9 @@ if (require.main === module) {
         config.integratedDeltaClientId = clientId;
       }
 
-      const sourceDataMapper = await getDataMapper(config, { 
+      const sourceDataMapper = await getDataMapper({ config, staticMapUsage: { 
         orgMap: true, stateMap: true, countryMap: true 
-      });
+      } });
 
       const targetDataMapper = new ReverseDataMapper();
 

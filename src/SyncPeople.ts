@@ -54,6 +54,12 @@ type HuronPersonIntegrationParams = {
    * succeeds. Only runs if provided (dependency injection - no-op otherwise).
    */
   personRecordProcessor?: PersonRecordProcessor;
+  /**
+   * termsDataSource: Optional source of the current terms the mapper needs (getDataMapper()). Without one, the terms
+   * are fetched from the configured terms endpoint. An importer that runs many integrations for one sync can fetch the
+   * terms once and hand each a source that returns that copy.
+   */
+  termsDataSource?: DataSource;
 };
 
 /**
@@ -70,13 +76,14 @@ class HuronPersonIntegration {
   private cleanupPreviousData?: boolean;
   private ignoreRemovals: boolean;
   private personRecordProcessor?: PersonRecordProcessor;
+  private termsDataSource?: DataSource;
   private errorEventProcessor?: TargetApiErrorEventProcessor;
 
   constructor(params: HuronPersonIntegrationParams) {
     const { 
       configPath, cache, config, staticMapUsage, errorEventProcessor,
       retryStrategy, cleanupPreviousData=true, lookupPersonInTargetSystemCache, ignoreRemovals = false,
-      personRecordProcessor
+      personRecordProcessor, termsDataSource
     } = params;
     // Resolved (and checked) up front, so an invalid setting, or the removed bulkReset / trustPreviousStorage, fails
     // before any work
@@ -91,7 +98,8 @@ class HuronPersonIntegration {
       lookupPersonInTargetSystemCache: !!lookupPersonInTargetSystemCache ? 'provided' : 'not provided',
       ignoreRemovals,
       retryStrategy: !!retryStrategy ? retryStrategy : 'not provided',
-      cleanupPreviousData: !!cleanupPreviousData ? cleanupPreviousData : 'not provided'
+      cleanupPreviousData: !!cleanupPreviousData ? cleanupPreviousData : 'not provided',
+      termsDataSource: termsDataSource ? termsDataSource.name : 'not provided'
     })}`);
     
     this.staticMapUsage = staticMapUsage;
@@ -102,6 +110,7 @@ class HuronPersonIntegration {
     this.cleanupPreviousData = cleanupPreviousData;
     this.ignoreRemovals = ignoreRemovals;
     this.personRecordProcessor = personRecordProcessor;
+    this.termsDataSource = termsDataSource;
     
     // Use provided config or load from environment/filesystem
     if (config) {
@@ -174,7 +183,7 @@ class HuronPersonIntegration {
       const { 
         staticMapUsage: { countryMap=false, orgMap=false, stateMap=false } = {},
         errorEventProcessor, previousStateSource, ignoreRemovals,
-        lookupPersonInTargetSystemCache, cleanupPreviousData
+        lookupPersonInTargetSystemCache, cleanupPreviousData, termsDataSource
       } = this;
 
       // Ensure personDeleteType ALWAYS reflects the Huron soft-delete requirement
@@ -187,7 +196,7 @@ class HuronPersonIntegration {
         personDeleteType = SOFT;
       }
 
-      dataMapper = await getDataMapper(config, { orgMap, stateMap, countryMap });
+      dataMapper = await getDataMapper({ config, staticMapUsage: { orgMap, stateMap, countryMap }, termsDataSource });
 
       let responseFilter: ResponseProcessor | undefined;
       if (fieldsOfInterest) {

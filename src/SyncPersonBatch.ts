@@ -189,7 +189,7 @@ export async function main(params?: MainParams): Promise<void> {
     // Instantiate a single DataMapper to be shared across all syncs in this execution.
     // Use the same static map usage as the bulk sync pipeline, so hashes computed here match its hashes.
     if(!dataMapper) {
-      dataMapper = await getDataMapper(config, config.preLoadedMaps ?? { orgMap: false, stateMap: true, countryMap: true });
+      dataMapper = await getDataMapper({ config, staticMapUsage: config.preLoadedMaps ?? { orgMap: false, stateMap: true, countryMap: true } });
     }
 
     // Get environment variables for batch sync

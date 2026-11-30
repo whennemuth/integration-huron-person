@@ -190,9 +190,9 @@ async function _main({ config, innerMapper }: { config?: Config; innerMapper?: D
   if (innerMapper) {
     mapperToDecorate = innerMapper;
   } else {
-    mapperToDecorate = await getDataMapper(config, { 
+    mapperToDecorate = await getDataMapper({ config, staticMapUsage: { 
       orgMap: true, stateMap: true, countryMap: true 
-    });
+    } });
   }
 
   // Create an instance of the CustomOrgDataMapper wrapping the mapper

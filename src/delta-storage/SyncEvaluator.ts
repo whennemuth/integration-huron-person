@@ -199,7 +199,7 @@ if(require.main === module) {
     const localConfigPath = HURON_PERSON_CONFIG_PATH || getLocalConfig();
     const config = ConfigManager.getInstance().fromEnvironment().fromFileSystem(localConfigPath).getConfig('none');
 
-    const sourceDataMapper = await getDataMapper(config, { orgMap: false, stateMap: true, countryMap: true });
+    const sourceDataMapper = await getDataMapper({ config, staticMapUsage: { orgMap: false, stateMap: true, countryMap: true } });
 
     const targetDataMapper = new ReverseDataMapper();
 

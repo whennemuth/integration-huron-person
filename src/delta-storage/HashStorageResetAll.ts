@@ -155,11 +155,11 @@ if (require.main === module) {
 
       // Initialize data mappers with full mappings for proper field filtering
       console.log('Initializing data mappers...');
-      const sourceDataMapper = await getDataMapper(config, { 
+      const sourceDataMapper = await getDataMapper({ config, staticMapUsage: { 
         orgMap: true, 
         stateMap: true, 
         countryMap: true 
-      });
+      } });
 
       const targetDataMapper = new ReverseDataMapper();
 

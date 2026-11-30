@@ -102,7 +102,7 @@ async function main() {
    */
   const getInput = async (config: Config): Promise<Input> => {
     // Instantiate a single DataMapper.
-    const dataMapper = await getDataMapper(config, { orgMap: false, stateMap: true, countryMap: true });
+    const dataMapper = await getDataMapper({ config, staticMapUsage: { orgMap: false, stateMap: true, countryMap: true } });
 
     let { SYNC_BUID } = process.env;
     let buid = SYNC_BUID!;

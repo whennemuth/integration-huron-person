@@ -7,6 +7,7 @@ import { getLocalConfig } from "../Utils";
 import { getDataMapper } from "../data-mapper/DataMapper";
 import { ReverseDataMapper } from "../data-mapper/ReverseDataMapper";
 import { SourcePersonParms, TargetPersonParms } from "./SyncEvaluator";
+import { loggableError } from '../LoggableError';
 
 /**
  * DynamoDB-based hash storage reset implementation.
@@ -148,9 +149,9 @@ if (require.main === module) {
         config.integratedDeltaClientId = clientId;
       }
 
-      const sourceDataMapper = await getDataMapper(config, { 
+      const sourceDataMapper = await getDataMapper({ config, staticMapUsage: { 
         orgMap: true, stateMap: true, countryMap: true 
-      });
+      } });
 
       const targetDataMapper = new ReverseDataMapper();
 
@@ -172,7 +173,7 @@ if (require.main === module) {
 
       console.log('✅ DynamoDB hash storage reset completed successfully');
     } catch (error) {
-      console.error('❌ DynamoDB hash storage reset failed:', error);
+      console.error('❌ DynamoDB hash storage reset failed:', loggableError(error));
       process.exit(1);
     }
   })();

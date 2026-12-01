@@ -7,6 +7,7 @@ import { HuronOrganization } from './Organization';
 import { BasicCache } from '../../Cache';
 import { getLocalConfig } from '../../Utils';
 import { TestEnvironment } from 'integration-core';
+import { loggableError } from '../../LoggableError';
 
 /**
  * Response structure for organization retrieval
@@ -142,7 +143,7 @@ async function main() {
     }    
     console.log('Retrieved Organization Data:', JSON.stringify(organizationData, null, 2));
   } catch (error) {
-    console.error('Error retrieving organization data:', error);
+    console.error('Error retrieving organization data:', loggableError(error));
   }
 }
 

@@ -1,6 +1,8 @@
 import { HuronPersonIntegration } from '../src/SyncPeople';
 import { Config } from '../src/config/Config';
+import * as DataMapperModule from '../src/data-mapper/DataMapper';
 import { getDataMapper, getDataMapperMaps, StaticMapUsage } from '../src/data-mapper/DataMapper';
+import { BuCdmCurrentTermsDataSource } from '../src/data-source/CurrentTermsDataSource';
 import * as DataMapperCountry from '../src/data-mapper/DataMapperCountry';
 import * as DataMapperOrg from '../src/data-mapper/DataMapperOrg';
 import * as DataMapperState from '../src/data-mapper/DataMapperState';
@@ -180,7 +182,7 @@ describe('StaticMapUsage', () => {
 
   describe('getDataMapper', () => {
     it('should create DataMapper with no mappings when staticMapUsage is undefined', async () => {
-      const dataMapper = await getDataMapper(mockConfig);
+      const dataMapper = await getDataMapper({ config: mockConfig });
 
       expect(dataMapper.stateMappings).toBeUndefined();
       expect(dataMapper.countryMappings).toBeUndefined();
@@ -189,7 +191,7 @@ describe('StaticMapUsage', () => {
 
     it('should create DataMapper with all mappings when staticMapUsage flags are all true', async () => {
       const staticMapUsage: StaticMapUsage = { orgMap: true, stateMap: true, countryMap: true };
-      const dataMapper = await getDataMapper(mockConfig, staticMapUsage);
+      const dataMapper = await getDataMapper({ config: mockConfig, staticMapUsage });
 
       expect(dataMapper.stateMappings).toEqual(mockStateMappings);
       expect(dataMapper.countryMappings).toEqual(mockCountryMappings);
@@ -198,11 +200,47 @@ describe('StaticMapUsage', () => {
 
     it('should create DataMapper with selective mappings based on flags', async () => {
       const staticMapUsage: StaticMapUsage = { orgMap: true, stateMap: false, countryMap: true };
-      const dataMapper = await getDataMapper(mockConfig, staticMapUsage);
+      const dataMapper = await getDataMapper({ config: mockConfig, staticMapUsage });
 
       expect(dataMapper.stateMappings).toBeUndefined();
       expect(dataMapper.countryMappings).toEqual(mockCountryMappings);
       expect(dataMapper.orgMappings).toEqual(mockOrgMappings);
+    });
+  });
+
+  describe('getDataMapper termsDataSource', () => {
+    const terms = [{ term: '2268', termDescription: 'Fall 2026', academicCareer: 'UGRD', termBeginDate: '2026-09-02', termEndDate: '2026-12-22', currentInd: 'Y' }];
+    const termsDataSource = { name: 'Terms of this run', description: 'Terms fetched once for the run', fetchRaw: jest.fn().mockResolvedValue(terms) };
+
+    it('takes the current terms from the given source, never fetching them from the terms endpoint', async () => {
+      const dataMapper = await getDataMapper({ config: mockConfig, termsDataSource });
+
+      expect(termsDataSource.fetchRaw).toHaveBeenCalledTimes(1);
+      expect(dataMapper.currentTerms).toEqual(terms);
+      expect(BuCdmCurrentTermsDataSource).not.toHaveBeenCalled();
+    });
+
+    it('fetches them from the terms endpoint without one', async () => {
+      const dataMapper = await getDataMapper({ config: mockConfig });
+
+      expect(BuCdmCurrentTermsDataSource).toHaveBeenCalledWith({ config: mockConfig });
+      expect(dataMapper.currentTerms).toEqual([{ termId: '202601', termName: 'Spring 2026' }]);
+    });
+
+    it('is passed by HuronPersonIntegration.run() along with its staticMapUsage', async () => {
+      const spy = jest.spyOn(DataMapperModule, 'getDataMapper').mockRejectedValue(new Error('stop after getDataMapper'));
+      jest.spyOn(console, 'error').mockImplementation(() => undefined);
+      jest.spyOn(console, 'log').mockImplementation(() => undefined);
+      try {
+        const integration = new HuronPersonIntegration({ config: mockConfig, staticMapUsage: { orgMap: true }, termsDataSource });
+        await integration.run('terms test').catch(() => undefined);
+
+        expect(spy).toHaveBeenCalledWith({
+          config: mockConfig, staticMapUsage: { orgMap: true, stateMap: false, countryMap: false }, termsDataSource
+        });
+      } finally {
+        jest.restoreAllMocks();
+      }
     });
   });
 
@@ -254,7 +292,7 @@ describe('StaticMapUsage', () => {
   describe('Lookup expression defaults', () => {
     it('should use lookup expressions for orgs when orgMap is false', async () => {
       const staticMapUsage: StaticMapUsage = { orgMap: false, stateMap: true, countryMap: true };
-      const dataMapper = await getDataMapper(mockConfig, staticMapUsage);
+      const dataMapper = await getDataMapper({ config: mockConfig, staticMapUsage });
 
       // When orgMap is false, orgMappings should be undefined
       expect(dataMapper.orgMappings).toBeUndefined();
@@ -265,7 +303,7 @@ describe('StaticMapUsage', () => {
 
     it('should use lookup expressions for states when stateMap is false', async () => {
       const staticMapUsage: StaticMapUsage = { orgMap: true, stateMap: false, countryMap: true };
-      const dataMapper = await getDataMapper(mockConfig, staticMapUsage);
+      const dataMapper = await getDataMapper({ config: mockConfig, staticMapUsage });
 
       // When stateMap is false, stateMappings should be undefined
       expect(dataMapper.stateMappings).toBeUndefined();
@@ -274,7 +312,7 @@ describe('StaticMapUsage', () => {
 
     it('should use lookup expressions for countries when countryMap is false', async () => {
       const staticMapUsage: StaticMapUsage = { orgMap: true, stateMap: true, countryMap: false };
-      const dataMapper = await getDataMapper(mockConfig, staticMapUsage);
+      const dataMapper = await getDataMapper({ config: mockConfig, staticMapUsage });
 
       // When countryMap is false, countryMappings should be undefined
       expect(dataMapper.countryMappings).toBeUndefined();

@@ -4,6 +4,7 @@ import { ConfigManager } from '../config/ConfigManager';
 import { ResponseProcessor } from '../stream/AxiosResponseStreamFilter';
 import { EndpointConfigForApiKey } from './ApiClientForApiKey';
 import { BuCdmDataSource } from './DataSource';
+import { loggableError } from '../LoggableError';
 
 /**
  * Represents a single term from the BU CDM API
@@ -101,7 +102,7 @@ class BuCdmCurrentTermsDataSource extends BuCdmDataSource implements DataSource 
       timer.logElapsed(`Successfully fetched ${rawData.length} term record(s)`);
       return rawData;
     } catch (error) {
-      console.error(`Failed to fetch data from ${this.name}:`, error);
+      console.error(`Failed to fetch data from ${this.name}:`, loggableError(error));
       throw new Error(`Failed to fetch data from ${this.name}: ${error}`);
     }
   }
@@ -134,7 +135,7 @@ async function main() {
 
     process.exit(0);
   } catch (error) {
-    console.error('DataSource failed:', error);
+    console.error('DataSource failed:', loggableError(error));
     process.exit(1);
   }
 }

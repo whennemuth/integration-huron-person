@@ -11,6 +11,7 @@ import { HashStorageReset as HashStorageResetForDb } from "./HashStorageResetFor
 import { HashStorageReset as HashStorageResetForDynamoDB } from "./HashStorageResetForDynamoDb";
 import { SourcePerson } from "./SyncEvaluator";
 import { AbstractHashStorageReset } from "./AbstractHashStorage";
+import { loggableError } from '../LoggableError';
 
 export type HashStorageResetAllParms = {
   config: Config,
@@ -99,7 +100,7 @@ export class HashStorageResetAll {
           console.log(`Processed ${processedCount}/${allPeople.length} people`);
         }
       } catch (error) {
-        console.error(`Error processing person ${person.sourceIdentifier || person.id}:`, error);
+        console.error(`Error processing person ${person.sourceIdentifier || person.id}:`, loggableError(error));
         // Continue processing remaining people
       }
     }
@@ -154,11 +155,11 @@ if (require.main === module) {
 
       // Initialize data mappers with full mappings for proper field filtering
       console.log('Initializing data mappers...');
-      const sourceDataMapper = await getDataMapper(config, { 
+      const sourceDataMapper = await getDataMapper({ config, staticMapUsage: { 
         orgMap: true, 
         stateMap: true, 
         countryMap: true 
-      });
+      } });
 
       const targetDataMapper = new ReverseDataMapper();
 
@@ -174,7 +175,7 @@ if (require.main === module) {
 
       console.log('Hash storage reset completed successfully for all people');
     } catch (error) {
-      console.error('Hash storage reset failed:', error);
+      console.error('Hash storage reset failed:', loggableError(error));
       process.exit(1);
     }
   })();

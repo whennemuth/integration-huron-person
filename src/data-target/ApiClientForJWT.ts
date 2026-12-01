@@ -9,6 +9,7 @@ import { AuthToken } from './AuthToken';
 import { error as logError } from '../Utils';
 import { ApiRetryStrategy } from '../ApiRetryStrategy';
 import { serializeParams } from './UrlSerializer';
+import { loggableError } from '../LoggableError';
 
 export type TargetApiErrorEventProcessor = { process: (error: any, details?: ErrorEventDetails) => Promise<void> };
 
@@ -99,10 +100,10 @@ export class ApiClientForJWT implements IApiClient {
     this.errorEventProcessor = endpointConfig.errorEventProcessor || { process: async (error: any, details?: ErrorEventDetails) => {
       // No-op by default. Consumers can provide their own implementation to handle error events as needed.
       if(details) {
-        console.error(`[ApiClientForJWT] Error: `, { details, error });
+        console.error(`[ApiClientForJWT] Error: `, loggableError({ details, error }));
       }
       else {
-        console.error(`[ApiClientForJWT] Error: `, error);
+        console.error(`[ApiClientForJWT] Error: `, loggableError(error));
       }
     }};
 

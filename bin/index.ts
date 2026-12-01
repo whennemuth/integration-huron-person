@@ -10,6 +10,7 @@ export { IApiClient } from '../src/ApiClient';
 export type { ApiRetryStrategy } from '../src/ApiRetryStrategy';
 export { AxiosResponseStreamFilter, ResponseProcessor } from '../src/stream/AxiosResponseStreamFilter';
 export * from '../src/Utils';
+export { loggableError, describeError, redactHeaders, redactUrl, REDACTED } from '../src/LoggableError';
 export { HashMapMerger } from '../src/delta-strategy/merging/HashMapMerger';
 export type { KeyHashPair, MergeResult } from '../src/delta-strategy/merging/HashMapMerger';
 
@@ -33,6 +34,7 @@ export { HuronPersonDataTarget, PersonPushRequest, PersonPushResponse } from '..
 
 // Data mapper exports
 export { DataMapper, getDataMapper, _fieldDefinitions as FieldDefinitions } from '../src/data-mapper/DataMapper';
+export type { GetDataMapperParams, StaticMapUsage } from '../src/data-mapper/DataMapper';
 export { ReverseDataMapper } from '../src/data-mapper/ReverseDataMapper';
 export { FieldFilter, FieldFilterParams } from '../src/data-mapper/FieldFilter';
 

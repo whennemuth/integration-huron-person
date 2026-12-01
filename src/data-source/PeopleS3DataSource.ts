@@ -6,6 +6,7 @@ import { Readable } from 'stream';
 import { Config, S3DataSourceConfig } from '../config/Config';
 import { ConfigManager } from '../config/ConfigManager';
 import { getLocalConfig } from '../Utils';
+import { loggableError } from '../LoggableError';
 
 /**
  * DataSource implementation for reading person data from S3 NDJSON files
@@ -111,7 +112,7 @@ class BuS3PeopleDataSource implements DataSource {
 
       return records;
     } catch (error) {
-      console.error(`Failed to fetch data from S3:`, error);
+      console.error(`Failed to fetch data from S3:`, loggableError(error));
       throw new Error(`Failed to fetch data from S3: ${error}`);
     }
   }
@@ -177,7 +178,7 @@ async function main() {
 
     process.exit(0);
   } catch (error) {
-    console.error('Error fetching people data:', error);
+    console.error('Error fetching people data:', loggableError(error));
   }
 }
 

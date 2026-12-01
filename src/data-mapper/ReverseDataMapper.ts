@@ -4,6 +4,7 @@ import { _fieldDefinitions } from './DataMapper';
 import { ConfigManager } from '../config/ConfigManager';
 import { getPersonData, ReadPerson } from '../data-target/crud/ReadPerson';
 import { HuronPerson } from '../data-target/crud/Person';
+import { loggableError } from '../LoggableError';
 
 
 /**
@@ -69,7 +70,7 @@ async function main() {
     const mappedData = reverseMapper.map(Array.isArray(personData) ? personData : [personData]);
     console.log('Mapped Data:', JSON.stringify(mappedData, null, 2));
   } catch (error) {
-    console.error('Error retrieving person data:', error);
+    console.error('Error retrieving person data:', loggableError(error));
   }
 }
 

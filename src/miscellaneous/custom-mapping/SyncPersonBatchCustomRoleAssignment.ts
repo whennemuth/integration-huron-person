@@ -213,9 +213,9 @@ async function _main({ config, innerMapper }: { config?: Config; innerMapper?: D
   if (innerMapper) {
     mapperToDecorate = innerMapper;
   } else {
-    mapperToDecorate = await getDataMapper(config, { 
+    mapperToDecorate = await getDataMapper({ config, staticMapUsage: { 
       orgMap: false, stateMap: true, countryMap: true 
-    });
+    } });
   }
 
   // Parse and validate operation mode

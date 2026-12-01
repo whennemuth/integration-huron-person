@@ -9,6 +9,7 @@ import { BuCdmCurrentTermsDataSource, Term } from '../src/data-source/CurrentTer
 import { ReadPerson } from '../src/data-target/crud/ReadPerson';
 import { DeltaStrategyFactory } from '../src/delta-strategy/DeltaStrategyFactory';
 import * as SyncEvaluator from '../src/delta-storage/SyncEvaluator';
+import { loggableError } from '../src/LoggableError';
 
 // Mock the external dependencies
 jest.mock('../src/config/ConfigManager');
@@ -365,7 +366,7 @@ describe('SinglePersonSync', () => {
 
       await expect(singlePersonSync.sync({ crudOperation: CrudOperation.CREATE })).rejects.toThrow('API fetch failed');
       
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Single Person Sync failed for BUID: U12345678:', fetchError);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Single Person Sync failed for BUID: U12345678:', loggableError(fetchError));
 
       consoleErrorSpy.mockRestore();
     });
@@ -377,7 +378,7 @@ describe('SinglePersonSync', () => {
 
       await expect(singlePersonSync.sync({ crudOperation: CrudOperation.CREATE })).rejects.toThrow('API push failed');
       
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Single Person Sync failed for BUID: U12345678:', pushError);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Single Person Sync failed for BUID: U12345678:', loggableError(pushError));
 
       consoleErrorSpy.mockRestore();
     });
@@ -391,7 +392,7 @@ describe('SinglePersonSync', () => {
 
       await expect(singlePersonSync.sync({ crudOperation: CrudOperation.CREATE })).rejects.toThrow('Data conversion failed');
       
-      expect(consoleErrorSpy).toHaveBeenCalledWith('Single Person Sync failed for BUID: U12345678:', conversionError);
+      expect(consoleErrorSpy).toHaveBeenCalledWith('Single Person Sync failed for BUID: U12345678:', loggableError(conversionError));
 
       consoleErrorSpy.mockRestore();
     });

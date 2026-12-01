@@ -1,4 +1,5 @@
 import { S3Client, SelectObjectContentCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { loggableError } from '../../LoggableError';
 
 export type ChunkProcessorConfig = {
   bucketName: string;
@@ -87,7 +88,7 @@ export abstract class AbstractChunkProcessor {
 
       console.log(`Processed ${fileCount} files from directory ${directoryKey}`);
     } catch (error) {
-      console.error(`Error listing directory ${directoryKey}:`, error);
+      console.error(`Error listing directory ${directoryKey}:`, loggableError(error));
       throw error;
     }
   }
@@ -130,7 +131,7 @@ export abstract class AbstractChunkProcessor {
         }
       }
     } catch (error) {
-      console.error(`Error processing file ${fileKey}:`, error);
+      console.error(`Error processing file ${fileKey}:`, loggableError(error));
       // Continue processing other files rather than failing completely
     }
   }

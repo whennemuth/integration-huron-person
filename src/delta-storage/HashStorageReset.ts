@@ -7,6 +7,7 @@ import { DeltaStrategyFactory } from "../delta-strategy/DeltaStrategyFactory";
 import { SourcePerson, SourcePersonParms, TargetPersonParms } from "./SyncEvaluator";
 import { getLocalConfig } from "../Utils";
 import { HashStorageUpdater } from "./HashStorageUpdater";
+import { loggableError } from '../LoggableError';
 
 export type HashStorageResetParms = {
   sourcePersonParms: SourcePersonParms
@@ -161,9 +162,9 @@ if (require.main === module) {
         config.integratedDeltaClientId = clientId;
       }
 
-      const sourceDataMapper = await getDataMapper(config, { 
+      const sourceDataMapper = await getDataMapper({ config, staticMapUsage: { 
         orgMap: true, stateMap: true, countryMap: true 
-      });
+      } });
 
       const targetDataMapper = new ReverseDataMapper();
 
@@ -185,7 +186,7 @@ if (require.main === module) {
 
       console.log('Hash storage reset completed successfully');
     } catch (error) {
-      console.error('Hash storage reset failed:', error);
+      console.error('Hash storage reset failed:', loggableError(error));
       process.exit(1);
     }
   })();

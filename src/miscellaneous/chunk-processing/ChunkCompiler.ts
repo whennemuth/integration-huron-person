@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import { TestEnvironment } from 'integration-core';
 import { AbstractChunkProcessor, ChunkProcessorConfig } from './AbstractChunkProcessor';
+import { loggableError } from '../../LoggableError';
 
 /**
  * ChunkCompiler collects all distinct person IDs from NDJSON chunk files in an S3 
@@ -64,7 +65,7 @@ export class ChunkCompiler extends AbstractChunkProcessor {
           this.personIds.add(record.personid);
         }
       } catch (error) {
-        console.error(`Error parsing JSON line from ${fileKey}:`, error);
+        console.error(`Error parsing JSON line from ${fileKey}:`, loggableError(error));
         // Continue processing other lines
       }
     }
@@ -85,7 +86,7 @@ export class ChunkCompiler extends AbstractChunkProcessor {
       fs.writeFileSync(this.outputFilePath, fileContent, 'utf-8');
       console.log(`Successfully saved ${personIdArray.length} personids to ${this.outputFilePath}`);
     } catch (error) {
-      console.error(`Error writing output file ${this.outputFilePath}:`, error);
+      console.error(`Error writing output file ${this.outputFilePath}:`, loggableError(error));
       throw error;
     }
   }

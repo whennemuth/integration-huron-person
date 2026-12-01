@@ -6,6 +6,7 @@ import { getDataMapper } from "../../data-mapper/DataMapper";
 import { BasicCache } from "../../Cache";
 import { SinglePersonSync } from "../../SyncPerson";
 import { DeltaStrategyFactory } from "../DeltaStrategyFactory";
+import { loggableError } from '../../LoggableError';
 
 /**
  * Delta strategy implementation for upsert operations. Unlike traditional delta strategies that
@@ -101,7 +102,7 @@ async function main() {
    */
   const getInput = async (config: Config): Promise<Input> => {
     // Instantiate a single DataMapper.
-    const dataMapper = await getDataMapper(config, { orgMap: false, stateMap: true, countryMap: true });
+    const dataMapper = await getDataMapper({ config, staticMapUsage: { orgMap: false, stateMap: true, countryMap: true } });
 
     let { SYNC_BUID } = process.env;
     let buid = SYNC_BUID!;
@@ -148,7 +149,7 @@ async function main() {
     console.log('Delta Result:', JSON.stringify(deltaResult, null, 2));
 
   } catch (error) {
-    console.error('Integration failed:', error);
+    console.error('Integration failed:', loggableError(error));
     process.exit(1);
   }
 }

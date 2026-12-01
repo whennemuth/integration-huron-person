@@ -7,6 +7,7 @@ import { ApiClientForJWT, EndpointConfigForJWT, TargetApiErrorEventProcessor } f
 import { SchemaPath } from '../SchemaBroker';
 import { HuronPerson } from './Person';
 import { ReadPeople } from './ReadPeople';
+import { loggableError } from '../../LoggableError';
 
 /**
  * Response structure for person retrieval
@@ -190,7 +191,7 @@ async function main() {
   try {
     console.log('Retrieved Person Data:', JSON.stringify(personData, null, 2));
   } catch (error) {
-    console.error('Error retrieving person data:', error);
+    console.error('Error retrieving person data:', loggableError(error));
   }
 }
 

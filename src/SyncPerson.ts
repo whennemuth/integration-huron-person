@@ -18,6 +18,7 @@ import { Character, LooneyTunes } from './miscellaneous/LooneyTunes';
 import { SourcePerson, SourcePersonParms, TargetPersonParms } from './delta-storage/SyncEvaluator';
 import { AxiosResponseStreamFilter, ResponseProcessor } from './stream/AxiosResponseStreamFilter';
 import { getLocalConfig, isEmpty } from './Utils';
+import { loggableError } from './LoggableError';
 
 /**
  * Base parameters shared by both single and batch person sync operations.
@@ -131,7 +132,7 @@ class SinglePersonSync {
       }
       return input;
     } catch (error) {
-      console.error(`Single Person Sync failed for BUID: ${buid}:`, error);
+      console.error(`Single Person Sync failed for BUID: ${buid}:`, loggableError(error));
       this.mappedPerson = undefined;
       throw error;
     }
@@ -483,7 +484,7 @@ class SinglePersonSync {
       }
       return stored.hash === sourceFieldSet.hash ? 'in-sync' : 'out-of-sync';
     } catch (error) {
-      console.warn(`Error reading hash storage for BUID: ${buid} - comparing with target instead:`, error);
+      console.warn(`Error reading hash storage for BUID: ${buid} - comparing with target instead:`, loggableError(error));
       return 'unavailable';
     }
   }
@@ -687,7 +688,7 @@ class SinglePersonSync {
           }
 
         } catch (error) {
-          console.warn(`Error checking sync status for BUID: ${buid}:`, error);
+          console.warn(`Error checking sync status for BUID: ${buid}:`, loggableError(error));
           console.log(`Proceeding with update to be safe.`);
         }
       }
@@ -717,7 +718,7 @@ class SinglePersonSync {
         console.log(`${logPrefix}Single Person Sync completed successfully for BUID: ${buid}`);
       }
     } catch (error) {
-      console.error(`${logPrefix}Single Person Sync failed for BUID: ${buid}:`, error);
+      console.error(`${logPrefix}Single Person Sync failed for BUID: ${buid}:`, loggableError(error));
       throw error;
     }
   }
@@ -745,7 +746,7 @@ async function main() {
 
     // Instantiate a single DataMapper to be shared across all syncs in this execution.
     // Use the same static map usage as the bulk sync pipeline, so hashes computed here match its hashes.
-    const dataMapper = await getDataMapper(config, config.preLoadedMaps ?? { orgMap: false, stateMap: true, countryMap: true });
+    const dataMapper = await getDataMapper({ config, staticMapUsage: config.preLoadedMaps ?? { orgMap: false, stateMap: true, countryMap: true } });
 
     // Get environment variables for single person sync
     let { SYNC_BUID, SYNC_CRUD, SYNC_PREVIEW, SYNC_UPDATE_HASH, SYNC_PREVIOUS_STATE_SOURCE } = process.env;
@@ -812,7 +813,7 @@ async function main() {
   } 
   catch (error) {
     const dryRun = `${process.env.DRY_RUN}`.trim().toLowerCase() === 'true';
-    console.error(`${dryRun ? '[DRY RUN]: ' : ''}Single Person Sync failed:`, error);
+    console.error(`${dryRun ? '[DRY RUN]: ' : ''}Single Person Sync failed:`, loggableError(error));
     process.exit(1);
   }
 }

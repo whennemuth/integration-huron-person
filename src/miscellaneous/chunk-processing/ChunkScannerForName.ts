@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import { S3Client, SelectObjectContentCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { TestEnvironment } from 'integration-core';
 import { AbstractChunkProcessor, ChunkProcessorConfig } from './AbstractChunkProcessor';
+import { loggableError } from '../../LoggableError';
 
 export type NameSearchCriteria = {
   firstName?: string;
@@ -243,7 +244,7 @@ export class ChunkScannerForName extends AbstractChunkProcessor {
 
       return matches;
     } catch (error) {
-      console.error(`Error scanning file ${fileKey} for name criteria:`, error);
+      console.error(`Error scanning file ${fileKey} for name criteria:`, loggableError(error));
       return [];
     }
   };
@@ -294,7 +295,7 @@ export class ChunkScannerForName extends AbstractChunkProcessor {
         continuationToken = listResponse.NextContinuationToken;
       }
     } catch (error) {
-      console.error(`Error listing directory ${directoryKey}:`, error);
+      console.error(`Error listing directory ${directoryKey}:`, loggableError(error));
     }
 
     return foundFiles;
@@ -369,7 +370,7 @@ export class ChunkScannerForName extends AbstractChunkProcessor {
       fs.writeFileSync(outputFilename, JSON.stringify(output, null, 2));
       console.log(`Successfully saved records to ${outputFilename}`);
     } catch (error) {
-      console.error(`Error saving file ${outputFilename}:`, error);
+      console.error(`Error saving file ${outputFilename}:`, loggableError(error));
     }
   }
 }

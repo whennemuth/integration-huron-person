@@ -2,6 +2,7 @@ import { FieldSet } from 'integration-core';
 import { Config } from '../config/Config';
 import { HuronPerson } from '../data-target/crud/Person';
 import { ReadPerson } from '../data-target/crud/ReadPerson';
+import { loggableError } from '../LoggableError';
 
 /** Whether a person is in the target: found, not found, or unknown because the lookup failed */
 export type TargetExistence = 'exists' | 'absent' | 'unknown';
@@ -39,7 +40,7 @@ export class PersonTargetLookup {
           return 'exists';
         }
       } catch (error) {
-        console.warn(`  → Cache lookup failed for person ${PersonTargetLookup.identifierOf(person)}, querying target system directly:`, error);
+        console.warn(`  → Cache lookup failed for person ${PersonTargetLookup.identifierOf(person)}, querying target system directly:`, loggableError(error));
       }
       console.log(`  → SourceIdentifier not found in cache for person, querying target system directly...`);
     }

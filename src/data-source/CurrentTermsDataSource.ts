@@ -30,6 +30,83 @@ interface CurrentTermsResponse {
   [key: string]: any;
 }
 
+/** The most of an unusable response body that fetchRaw() logs (CloudWatch takes at most 256 KB per log event) */
+export const MAX_LOGGED_TERMS_BODY_CHARS = 100_000;
+
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+
+const isObject = (value: unknown): value is Record<string, any> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** A term the mapper can use: it matches students' semesters on term, academicCareer and currentInd (OrgMapper) */
+export const isTerm = (item: unknown): item is Term =>
+  isObject(item) && isNonEmptyString(item.term) && isNonEmptyString(item.academicCareer) && isNonEmptyString(item.currentInd);
+
+/**
+ * The error document of the gateway in front of the CDM API: { status_code: 'error', reason, stacktrace, ... }. The
+ * gateway sends it with HTTP 200 when the API behind it fails (staging, 2026-12-02: a 502 Bad Gateway).
+ */
+const isGatewayError = (item: unknown): item is Record<string, any> => isObject(item) && item.status_code === 'error';
+
+/** The list a terms response carries: the body itself, or one of the wrappers the API has been seen to use */
+const termsList = (data: unknown): unknown[] | undefined => {
+  if (Array.isArray(data)) {
+    return data;
+  }
+  if (isObject(data)) {
+    for (const key of ['response', 'data', 'items', 'terms']) {
+      if (Array.isArray(data[key])) {
+        return data[key];
+      }
+    }
+  }
+  return undefined;
+};
+
+/**
+ * The current terms in a terms response body (or a copy of them kept elsewhere), or an error saying why there are none.
+ * A list the mapper can't use is an error, never a result: with no current term (currentInd 'Y') OrgMapper would find
+ * no student enrolled, mapping every student as an affiliate, an employee, or a person to skip. Throws when the body
+ * is a gateway error document (or holds one), isn't a list of terms, is empty, has an item that isn't a term, or has
+ * no current term.
+ */
+export const validateTerms = (data: unknown): Term[] => {
+  const gatewayError = isGatewayError(data) ? data : (Array.isArray(data) ? data.find(isGatewayError) : undefined);
+  if (gatewayError) {
+    const reason = isNonEmptyString(gatewayError.reason) ? gatewayError.reason.slice(0, 500) : 'no reason given';
+    throw new Error(`The terms response is a gateway error document: ${reason}`);
+  }
+  const list = termsList(data);
+  if (!list) {
+    throw new Error(`The terms response is not a list of terms (${data === null ? 'null' : typeof data})`);
+  }
+  if (list.length === 0) {
+    throw new Error('The terms response is an empty list');
+  }
+  const notTerms = list.filter(item => !isTerm(item)).length;
+  if (notTerms > 0) {
+    throw new Error(`${notTerms} of ${list.length} item(s) in the terms response are not terms ` +
+      '(each needs term, academicCareer and currentInd)');
+  }
+  const terms = list as Term[];
+  if (!terms.some(term => term.currentInd === 'Y')) {
+    throw new Error(`The terms response has no current term (currentInd 'Y') among its ${terms.length} term(s)`);
+  }
+  return terms;
+};
+
+/** A response body as one line of JSON (line breaks in it, a stack trace's say, stay escaped), cut to a size a log takes */
+const bodyForLog = (data: unknown): string => {
+  let text: string;
+  try {
+    text = JSON.stringify(data) ?? String(data);
+  } catch {
+    text = String(data);
+  }
+  return text.length <= MAX_LOGGED_TERMS_BODY_CHARS ? text :
+    `${text.slice(0, MAX_LOGGED_TERMS_BODY_CHARS)}... (cut; ${text.length} characters in all)`;
+};
+
 /**
  * DataSource implementation for fetching current terms data from Boston University CDM API
  */
@@ -61,8 +138,9 @@ class BuCdmCurrentTermsDataSource extends BuCdmDataSource implements DataSource 
   }
 
   /**
-   * Override fetchRaw to handle flexible response structures from the terms API
-   * The terms endpoint may return data in various formats
+   * The current terms. The endpoint may return them as a list or wrapped in an object (validateTerms()). A response
+   * that isn't a usable list of terms, even with HTTP 200, is logged in full and thrown, so a caller that retries
+   * treats it like a timeout.
    */
   async fetchRaw(): Promise<Term[]> {
     try {
@@ -80,23 +158,14 @@ class BuCdmCurrentTermsDataSource extends BuCdmDataSource implements DataSource 
         throw new Error(`Failed to fetch current terms: HTTP ${response.status} ${response.statusText}`);
       }
 
-      // Handle various possible response structures
-      const data = response.data;
       let rawData: Term[];
-
-      if (Array.isArray(data)) {
-        rawData = data;
-      } else if (data.response && Array.isArray(data.response)) {
-        rawData = data.response;
-      } else if (data.data && Array.isArray(data.data)) {
-        rawData = data.data;
-      } else if (data.items && Array.isArray(data.items)) {
-        rawData = data.items;
-      } else if (data.terms && Array.isArray(data.terms)) {
-        rawData = data.terms;
-      } else {
-        // Wrap single object in array
-        rawData = [data as Term];
+      try {
+        rawData = validateTerms(response.data);
+      } catch (invalid) {
+        const reason = invalid instanceof Error ? invalid.message : String(invalid);
+        console.error(`✗ Unusable current terms response (HTTP ${response.status}): ${reason}. ` +
+          `Response body: ${bodyForLog(response.data)}`);
+        throw new Error(`Unusable current terms response (HTTP ${response.status}): ${reason}`);
       }
 
       timer.logElapsed(`Successfully fetched ${rawData.length} term record(s)`);

@@ -3,6 +3,7 @@ import { Readable } from 'stream';
 import { IApiClient } from '../ApiClient';
 import { ResponseProcessor } from '../stream/AxiosResponseStreamFilter';
 import { ApiRetryStrategy } from '../ApiRetryStrategy';
+import { loggableUrl } from '../LoggableError';
 
 /**
  * Configuration for API key-authenticated endpoint
@@ -86,7 +87,7 @@ export class ApiClientForApiKey implements IApiClient {
 
     return this.retryStrategy.executeWithRetry(
       execute,
-      `ApiClientForApiKey GET ${params.url}`
+      `ApiClientForApiKey GET ${loggableUrl(params.url)}`
     );
   }
 
@@ -135,7 +136,7 @@ export class ApiClientForApiKey implements IApiClient {
     if (!this.retryStrategy) {
       return execute();
     }
-    return this.retryStrategy.executeWithRetry(execute, `ApiClientForApiKey POST ${url}`);
+    return this.retryStrategy.executeWithRetry(execute, `ApiClientForApiKey POST ${loggableUrl(url)}`);
   }
 
   /**
@@ -146,7 +147,7 @@ export class ApiClientForApiKey implements IApiClient {
     if (!this.retryStrategy) {
       return execute();
     }
-    return this.retryStrategy.executeWithRetry(execute, `ApiClientForApiKey PUT ${url}`);
+    return this.retryStrategy.executeWithRetry(execute, `ApiClientForApiKey PUT ${loggableUrl(url)}`);
   }
 
   /**
@@ -157,7 +158,7 @@ export class ApiClientForApiKey implements IApiClient {
     if (!this.retryStrategy) {
       return execute();
     }
-    return this.retryStrategy.executeWithRetry(execute, `ApiClientForApiKey DELETE ${url}`);
+    return this.retryStrategy.executeWithRetry(execute, `ApiClientForApiKey DELETE ${loggableUrl(url)}`);
   }
 
   /**

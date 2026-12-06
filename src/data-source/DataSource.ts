@@ -3,6 +3,7 @@ import { Config, DataSourceConfig } from '../config/Config';
 import { ResponseProcessor } from '../stream/AxiosResponseStreamFilter';
 import { ApiClientForApiKey, EndpointConfigForApiKey } from './ApiClientForApiKey';
 import { ApiRetryStrategy } from '../ApiRetryStrategy';
+import { loggableError, loggableUrl } from '../LoggableError';
 
 /**
  * Common base class for CDM data sources
@@ -83,7 +84,9 @@ export abstract class BuCdmDataSource implements DataSource {
   async fetchRaw(): Promise<any[]> {
     try {
       const timer = new Timer();
-      console.log(`Fetching data from: ${JSON.stringify({ sourceName: this.name, fetchUrl: this.getFetchUrl() })}`);
+      // The fetch URL's query carries person data (a single person's ?buid=<BUID>), so its values are redacted
+      const fetchUrl = loggableUrl(this.getFetchUrl());
+      console.log(`Fetching data from: ${JSON.stringify({ sourceName: this.name, fetchUrl })}`);
 
       timer.start();
       const response = await this.apiClient.get<{ response: any[] }>({
@@ -101,7 +104,7 @@ export abstract class BuCdmDataSource implements DataSource {
       
       return rawData;
     } catch (e) {
-      error({ msg: `Failed to fetch data from ${this.name}`, o:e, flat: true });
+      console.error(`Failed to fetch data from ${this.name}:`, loggableError(e));
       throw new Error(`Failed to fetch data from ${this.name}: ${e}`);
     }
   }
@@ -110,7 +113,6 @@ export abstract class BuCdmDataSource implements DataSource {
 // Import child classes AFTER the base class is defined to avoid circular dependency issues
 import { BuCdmPeopleDataSource } from './PeopleCdmDataSource';
 import { BuS3PeopleDataSource } from './PeopleS3DataSource';
-import { error } from '../Utils';
 
 export const getEndpointConfig = (config:Config): EndpointConfigForApiKey | undefined => {
   const { executionMode, dataSource: { 

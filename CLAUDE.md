@@ -339,8 +339,17 @@ Never log an error object as it is (`console.error('...', error)`), and never `J
 AxiosError carries its request configuration, so the source API key (`x-api-key`) or the target's bearer token reaches
 the logs, and a multi-line dump becomes one log entry per line. Log `loggableError(error)` (`src/LoggableError.ts`,
 exported from the package): single-line JSON of the error's name, message, code, request method and URL, status and
-stack, with credential headers, query parameters and fields redacted and the request body and auth left out. Tests:
-`test/LoggableError.test.ts`.
+stack, with credential headers and fields redacted, every query value redacted, and the request body and auth left
+out. Tests: `test/LoggableError.test.ts`.
+
+### Logging Requests
+Request URLs carry person data in their query values: the source's `?buid=<BUID>` and the target's person-search
+filters (`filter[..!names.lastName!..]=eq:<name>`, `contactInformation.email`, `sourceIdentifier`). Never log a request
+URL as it is, and never log `getFetchUrl()`, `axios.getUri(config)` or a URL in a retry strategy's context string: log
+`loggableUrl(url)` (`src/LoggableError.ts`, exported), which keeps the origin, path and parameter names and redacts
+every query value. `redactUrl()` redacts only credential parameters, so it is not enough for a request URL. Paths
+carry only Huron HRNs, which are kept. Never log a token, even from a harness. Tests: `test/RequestLogging.test.ts`
+sends requests through both clients and checks that no filter value, BUID or credential reaches `console.*`.
 
 ### Adding a New Harness
 1. Create module in appropriate src/ subdirectory

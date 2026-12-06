@@ -6,10 +6,9 @@ import { ResponseProcessor } from '../stream/AxiosResponseStreamFilter';
 import { AuthBasic, BasicAuthConfig } from './AuthBasic';
 import type { TokenAuthConfig } from './AuthToken';
 import { AuthToken } from './AuthToken';
-import { error as logError } from '../Utils';
 import { ApiRetryStrategy } from '../ApiRetryStrategy';
 import { serializeParams } from './UrlSerializer';
-import { loggableError } from '../LoggableError';
+import { loggableError, loggableUrl } from '../LoggableError';
 
 export type TargetApiErrorEventProcessor = { process: (error: any, details?: ErrorEventDetails) => Promise<void> };
 
@@ -107,12 +106,12 @@ export class ApiClientForJWT implements IApiClient {
       }
     }};
 
-    // Add request interceptor for URL logging
+    // Add request interceptor for URL logging. Query values (person-search filters on names, emails and BUIDs) are
+    // redacted: only the method, path and parameter names are logged.
     this.axiosInstance.interceptors.request.use(
       (config: any) => {
-        // Log the full URL that Axios will use
-        const fullUrl = axios.getUri(config);
-        console.log(`[ApiClientForJWT] Making request to: ${config.method?.toUpperCase()} ${fullUrl}`);
+        const url = loggableUrl(axios.getUri(config));
+        console.log(`[ApiClientForJWT] Making request to: ${config.method?.toUpperCase()} ${url}`);
         return config;
       },
       (error: any) => Promise.reject(error)
@@ -175,11 +174,7 @@ export class ApiClientForJWT implements IApiClient {
             }
           } 
           catch (refreshError) {
-            logError({ 
-              o: refreshError, 
-              msg: '[ApiClientForJWT] Error during token refresh after 401:',
-              flat: true
-            });
+            console.error('[ApiClientForJWT] Error during token refresh after 401:', loggableError(refreshError));
             return Promise.reject(refreshError);
           }
         }
@@ -321,7 +316,7 @@ export class ApiClientForJWT implements IApiClient {
           params: params.params,
           responseType: params.responseFilter ? 'stream' : 'json'
         }),
-        `GET ${params.url}`
+        `GET ${loggableUrl(params.url)}`
       );
     }
     catch (error) {
@@ -345,7 +340,7 @@ export class ApiClientForJWT implements IApiClient {
     try {
       return await this.executeWithRetry(
         async () => await this.axiosInstance.post(url, data),
-        `POST ${url}`
+        `POST ${loggableUrl(url)}`
       );
     }
     catch (error) {
@@ -361,7 +356,7 @@ export class ApiClientForJWT implements IApiClient {
     try {
       return await this.executeWithRetry(
         async () => await this.axiosInstance.put(url, data),
-        `PUT ${url}`
+        `PUT ${loggableUrl(url)}`
       );
     }
     catch (error) {
@@ -377,7 +372,7 @@ export class ApiClientForJWT implements IApiClient {
     try {
       return await this.executeWithRetry(
         async () => await this.axiosInstance.patch(url, data),
-        `PATCH ${url}`
+        `PATCH ${loggableUrl(url)}`
       );
     }
     catch (error) {
@@ -393,7 +388,7 @@ export class ApiClientForJWT implements IApiClient {
     try {
       return await this.executeWithRetry(
         async () => await this.axiosInstance.delete(url),
-        `DELETE ${url}`
+        `DELETE ${loggableUrl(url)}`
       );
     }
     catch (error) {

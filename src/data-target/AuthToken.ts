@@ -70,7 +70,8 @@ async function main() {
   const authToken = new AuthToken(tokenAuthConfig);
   try {
     const token = await authToken.authenticate();
-    console.log('Retrieved JWT token:', token);
+    // The token is a credential: say that one was retrieved, never what it is
+    console.log(`Retrieved a JWT token (${token.length} characters)`);
   } catch (error) {
     console.error('Error during authentication:', loggableError(error));
   }

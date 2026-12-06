@@ -1,13 +1,14 @@
 /**
- * Errors as they may safely be logged: one line, and without credentials.
+ * Errors and request URLs as they may safely be logged: one line, and without credentials or query values.
  *
  * Logging an error object as it is (`console.error('...', error)`) prints Node's inspection of it, across many lines,
  * each of which a log stream records as a separate entry. For an AxiosError that inspection includes the request's
  * configuration and headers, so API keys and bearer tokens reach the logs. `JSON.stringify(axiosError)` is no better:
  * it goes through `AxiosError.toJSON()`, which includes `config.headers` too.
  *
- * `loggableError()` describes the error as a plain object, with sensitive headers, query parameters and fields
- * redacted and the request body and auth left out, and returns it as single-line JSON (a stack's newlines escaped).
+ * `loggableError()` describes the error as a plain object, with sensitive headers and fields redacted, every query
+ * value redacted, and the request body and auth left out, and returns it as single-line JSON (a stack's newlines
+ * escaped). `loggableUrl()` is the URL of a request as it may be logged.
  */
 
 export const REDACTED = '[REDACTED]';
@@ -68,16 +69,37 @@ export const redactUrl = (url: string): string => {
   }
 };
 
-/** The URL an Axios request was sent to: baseURL joined with url (an absolute url stands alone), redacted */
+/**
+ * The URL (absolute or relative) as it may be logged: origin and path, the names of its query parameters, and every
+ * query value redacted, whatever the parameter is called; any fragment dropped.
+ *
+ * Query values carry person data as well as credentials: the source's `?buid=<BUID>`, the target's
+ * `filter[..lastName..]=eq:<name>`, `filter[contactInformation.email]=...` and `filter[sourceIdentifier]=...`. Use
+ * this, not `redactUrl()` (which redacts only credential parameters), to log which request was made.
+ * One that can't be parsed keeps only what precedes its query string.
+ */
+export const loggableUrl = (url: string): string => {
+  try {
+    const parsed = new URL(url, RELATIVE_BASE);
+    const names = Array.from(new Set(parsed.searchParams.keys()));
+    const query = names.length ? '?' + names.map(name => `${name}=${REDACTED}`).join('&') : '';
+    const base = parsed.origin === RELATIVE_BASE ? '' : parsed.origin;
+    return `${base}${parsed.pathname}${query}`;
+  } catch {
+    return url.replace(/[?#].*$/, '') + (/\?/.test(url) ? '?' + REDACTED : '');
+  }
+};
+
+/** The URL an Axios request was sent to: baseURL joined with url (an absolute url stands alone), query values redacted */
 const requestUrl = (config: Record<string, any>): string | undefined => {
   const { baseURL, url } = config;
   if (!url && !baseURL) {
     return undefined;
   }
   if (!baseURL || /^[a-z][a-z\d+.-]*:\/\//i.test(url ?? '')) {
-    return redactUrl(url ?? baseURL);
+    return loggableUrl(url ?? baseURL);
   }
-  return redactUrl(url ? `${String(baseURL).replace(/\/+$/, '')}/${String(url).replace(/^\/+/, '')}` : baseURL);
+  return loggableUrl(url ? `${String(baseURL).replace(/\/+$/, '')}/${String(url).replace(/^\/+/, '')}` : baseURL);
 };
 
 /** A response body, short enough to log: a string or JSON, truncated; nothing for a stream or other object */
@@ -104,8 +126,8 @@ const withoutUndefined = (object: Record<string, unknown>): Record<string, unkno
   Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 
 /**
- * The error as a plain object, safe to serialize: for an AxiosError its message, code, request (method, URL, timeout,
- * redacted headers) and response (status, a redacted, truncated body), never its config's auth or data, or its request
+ * The error as a plain object, safe to serialize: for an AxiosError its message, code, request (method, URL with its
+ * query values redacted, timeout, redacted headers) and response (status, a redacted, truncated body), never its config's auth or data, or its request
  * and response objects; for any other Error its name, message, stack and cause; anything else as it is.
  */
 export const describeError = (error: unknown, depth = 0): unknown => {

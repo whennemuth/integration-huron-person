@@ -9,7 +9,7 @@ import { TestEnvironment } from 'integration-core';
 import { PERSON_TYPE } from "./DataMapperTitle";
 import { getEmployeeOrgCodes } from "./DataMapperOrgEmployee";
 import { assignStudentOrgs, getCurrentSemesters, getStudentOrgCodes } from "./DataMapperOrgStudent";
-import { getAffiliateOrgCodes, hasAffiliateUnit } from "./DataMapperOrgAffiliate";
+import { AFFILIATE_ORG_ID, qualifiesAsAffiliate } from "./DataMapperOrgAffiliate";
 
 export type OrgType = { priority: number; type: string; source?: string; }
 
@@ -84,7 +84,8 @@ const determineSkipReason = (params: {
  * Each source's rules live in its own module:
  * - employeeInfo: DataMapperOrgEmployee.ts (active positions, main position first)
  * - studentInfo: DataMapperOrgStudent.ts (current semesters and programs, academicGroup codes)
- * - affiliateInfo: DataMapperOrgAffiliate.ts
+ * - affiliateInfo: DataMapperOrgAffiliate.ts (affiliateType set, guestUntil blank or not past)
+ * A person who is none of the three gets no organization fields and no personType.
  * For students, both primary (employer/organization) and secondary (secondaryUnit/additionalUnit)
  * codes are derived from the same field: /studentInfo/studentSemester[x]/studentSemesterInfo/degreeProgram[y]/academicGroup/code
  *
@@ -120,6 +121,7 @@ export const OrgMapper = (params: OrgMapperParams): { getOrgs: () => OrgAssignme
 
   const studentClue = Object.keys(studentInfo).length > 0;
   const personId = person?.personid || 'UNKNOWN';
+  const isAffiliate = qualifiesAsAffiliate(affiliateInfo);
 
   /* ---------------------------------
    *         EMPLOYEE INFO
@@ -143,7 +145,7 @@ export const OrgMapper = (params: OrgMapperParams): { getOrgs: () => OrgAssignme
   const skipReason = determineSkipReason({
     personId,
     hasEmployee: employeePositions.length > 0,
-    hasAffiliate: hasAffiliateUnit(affiliateInfo),
+    hasAffiliate: isAffiliate,
     studentClue,
     semesterCount: studentSemester.length,
     currentSemesterCount: currentSemesters.length,
@@ -162,9 +164,9 @@ export const OrgMapper = (params: OrgMapperParams): { getOrgs: () => OrgAssignme
    *         AFFILIATE INFO
    * --------------------------------- */
 
-  // Load organization from affiliate positions into org list for priority sorting.
-  for (const orgId of getAffiliateOrgCodes(affiliateInfo)) {
-    orgIdList.push({ source: 'affiliateInfo', orgId });
+  // An affiliate has no org unit of their own: add the AFFILIATE org code for priority sorting.
+  if (isAffiliate) {
+    orgIdList.push({ source: 'affiliateInfo', orgId: AFFILIATE_ORG_ID });
   }
 
   return {

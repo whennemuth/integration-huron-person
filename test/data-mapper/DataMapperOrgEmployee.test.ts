@@ -323,7 +323,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' });
+      expect(result).toEqual({});
     });
 
     it('should exclude position with status "inactive" (employmentDate empty)', () => {
@@ -347,7 +347,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' });
+      expect(result).toEqual({});
     });
 
     it('should exclude position with status "inactive" (employmentDate undefined)', () => {
@@ -371,7 +371,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' });
+      expect(result).toEqual({});
     });
 
     it('should exclude position with status "inactive" (employmentDate invalid format)', () => {
@@ -395,7 +395,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' });
+      expect(result).toEqual({});
     });
 
     it('should exclude position with status "inactive" (both dates empty)', () => {
@@ -419,7 +419,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' });
+      expect(result).toEqual({});
     });
 
     it('should exclude position with status "inactive" (both dates undefined)', () => {
@@ -442,7 +442,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' });
+      expect(result).toEqual({});
     });
 
     it('should exclude position when employment has not started yet (employmentDate > currentDate)', () => {
@@ -466,7 +466,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' });
+      expect(result).toEqual({});
     });
 
     it('should filter to only active positions when mixed with inactive', () => {
@@ -671,7 +671,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' }); // Filtered out as inactive, fallthrough to affiliate
+      expect(result).toEqual({}); // Filtered out as inactive, no person type
     });
 
     it('should validate date format strictly (reject invalid dates)', () => {
@@ -695,7 +695,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' }); // Invalid date treated as inactive, fallthrough to affiliate
+      expect(result).toEqual({}); // Invalid date treated as inactive, no person type
     });
   });
 

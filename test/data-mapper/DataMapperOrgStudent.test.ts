@@ -87,12 +87,9 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      // Student-only with no current term enrollment should return skipReason and AFFILIATE fallthrough
+      // Student-only with no current term enrollment should return skipReason and no person type
       expect(result).toEqual({ 
-        employer: 'AFFILIATE', 
-        organization: 'AFFILIATE', 
         skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)',
-        personType: 'Affiliate',
       });
     });
 
@@ -129,12 +126,9 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      // Student-only with no current term enrollment should return skipReason and AFFILIATE fallthrough
+      // Student-only with no current term enrollment should return skipReason and no person type
       expect(result).toEqual({ 
-        employer: 'AFFILIATE', 
-        organization: 'AFFILIATE', 
         skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)',
-        personType: 'Affiliate',
       });
     });
 
@@ -148,12 +142,9 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: [] });
       const result = mapper.getOrgs();
-      // Student-only with no current term enrollment should return skipReason and AFFILIATE fallthrough
+      // Student-only with no current term enrollment should return skipReason and no person type
       expect(result).toEqual({ 
-        employer: 'AFFILIATE', 
-        organization: 'AFFILIATE', 
         skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)',
-        personType: 'Affiliate',
       });
     });
 
@@ -177,12 +168,9 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: nonCurrentTerms });
       const result = mapper.getOrgs();
-      // Student-only with no current term enrollment should return skipReason and AFFILIATE fallthrough
+      // Student-only with no current term enrollment should return skipReason and no person type
       expect(result).toEqual({ 
-        employer: 'AFFILIATE', 
-        organization: 'AFFILIATE', 
         skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)',
-        personType: 'Affiliate',
       });
     });
 
@@ -289,7 +277,7 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' }); // No current programs, fallthrough to affiliate
+      expect(result).toEqual({}); // No current programs, no person type
     });
 
     it('should handle multiple current academic programs (dual degree)', () => {
@@ -557,7 +545,7 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' }); // Empty academicPlan, fallthrough to affiliate
+      expect(result).toEqual({}); // Empty academicPlan, no person type
     });
 
     it('should handle missing academicGroup in degree program', () => {
@@ -589,7 +577,7 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' }); // Missing academicGroup, fallthrough to affiliate
+      expect(result).toEqual({}); // Missing academicGroup, no person type
     });
 
     it('should handle missing academicGroup.code', () => {
@@ -623,7 +611,7 @@ describe('OrgMapper - student', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({ employer: 'AFFILIATE', organization: 'AFFILIATE', personType: 'Affiliate' }); // Missing org code, fallthrough to affiliate
+      expect(result).toEqual({}); // Missing org code, no person type
     });
 
     it('should combine orgs from multiple current programs', () => {

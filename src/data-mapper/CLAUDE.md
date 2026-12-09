@@ -25,7 +25,7 @@ caller running many mappers for one sync can fetch the terms once, else from the
 **Per-person collaborators** (called once per record inside `getMappedData()`'s loop):
 - `NameMapper` - resolves first/middle/last name
 - `UserIdMapper` - resolves userId (varies by CrudOperation)
-- `EmailMapper` - resolves email
+- `EmailMapper` - resolves email: only a University email from VDS (`EmailTypes` priority 5, the only `active` one); a person with none gets no email, with no fallback to another
 - `AddressMapper` - resolves address line/city/state/postal/country (uses `stateMappings`/`countryMappings`)
 - `OrgMapper` - resolves organization/employer/secondaryUnit/additionalUnit assignments and `skipReason` (uses `currentTerms`)
 - `TitleMapper` - resolves title (depends on `orgAssignments.personType`)

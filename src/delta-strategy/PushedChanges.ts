@@ -20,10 +20,13 @@ export type PrimaryKey = { field: string, value: string };
  * baseline (history said UPDATED, or wrote nothing for an unchanged hash). The run's figures, counted from the
  * pushes, then disagreed with the changes its history lists.
  *
- * Deletions aren't recorded: person history records deactivations itself (DynamoDBDeltaStorage.markDeleted()).
+ * Deletions are kept apart (deactivatedKeys()), not among the changes: person history records deactivations itself
+ * (DynamoDBDeltaStorage.markDeleted()), and EligibilityDeltaStrategy marks a deactivated ineligible person
+ * DELETED: in the baseline only when their deactivation succeeded.
  */
 export class PushedChanges implements PushRecorder {
   private readonly pushes: { record: FieldSet, changeType: PushedChangeType }[] = [];
+  private readonly deactivations: FieldSet[] = [];
 
   recordSuccess(record: FieldSet, crud: CrudOperation): void {
     if (crud === CrudOperation.CREATE) {
@@ -32,6 +35,21 @@ export class PushedChanges implements PushRecorder {
     else if (crud === CrudOperation.UPDATE) {
       this.pushes.push({ record, changeType: 'UPDATED' });
     }
+    else if (crud === CrudOperation.DELETE) {
+      this.deactivations.push(record);
+    }
+  }
+
+  /** The primary key values of the people a successful delete (a soft delete: deactivation) was recorded for */
+  deactivatedKeys(primaryKeyFields?: Set<string>): Set<string> {
+    const keys = new Set<string>();
+    for (const record of this.deactivations) {
+      const key = PushedChanges.primaryKeyOf(record, primaryKeyFields);
+      if (key) {
+        keys.add(key.value);
+      }
+    }
+    return keys;
   }
 
   /** How many creates and updates have been recorded */

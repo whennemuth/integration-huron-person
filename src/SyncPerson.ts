@@ -4,6 +4,7 @@ import { Config } from './config/Config';
 import { ConfigManager } from './config/ConfigManager';
 import { isDynamoDbStorage, prepareStorageConfig } from './config/StorageOverrides';
 import { _fieldDefinitions, DataMapper, getDataMapper } from './data-mapper/DataMapper';
+import { ineligibilityReasonOf } from './data-mapper/DataMapperEligibility';
 import { FieldFilter } from './data-mapper/FieldFilter';
 import { ReverseDataMapper } from './data-mapper/ReverseDataMapper';
 import { BuCdmPersonDataSource } from './data-source/PersonDataSource';
@@ -69,7 +70,7 @@ class SinglePersonSync {
   private pushResult: SinglePushResult;
   private rawPersonData: any[] | undefined;
   private sourceFetched = false;
-  /** The DEACTIVATE: skip reason of a person the data mapper found ineligible for the target (see mapPerson) */
+  /** Why the data mapper found the person ineligible for the sync, prefixed "Ineligible: " (see mapPerson) */
   private deactivationReason: string | undefined;
   private mappedPerson: Input | undefined;
   private logPrefix: string;
@@ -145,8 +146,9 @@ class SinglePersonSync {
    * @param params.hrnOf - resolves the person's HRN in the target, once the source is known to have them.
    *   Omitted, the person is mapped without one: enough to compare hashes, which leave out the HRN.
    * @returns the mapped person, or an empty Input when the source has no data for them or they could not be
-   *   mapped. A person the data mapper finds ineligible for the target also maps to an empty Input (they fail
-   *   validation), with their DEACTIVATE: skip reason kept in deactivationReason.
+   *   mapped. A person the data mapper finds ineligible for the sync (DataMapperEligibility) also maps to an empty
+   *   Input, with the reason kept in deactivationReason, whether or not they would pass validation. So the
+   *   eligibility test comes before any comparison with the stored hash or the target.
    */
   private mapPerson = async (params: { rawData?: any[], crudOperation?: CrudOperation, hrnOf?: () => Promise<string | undefined> }): Promise<Input> => {
     const { instanceParams: { dataMapper, buid, hashStorage }, getFilteredFields } = this;
@@ -177,11 +179,17 @@ class SinglePersonSync {
     const personHrn = hrnOf ? await hrnOf() : undefined;
     const unparsedInput: Input = dataMapper!.getMappedData({ rawData, personHrn, crudOperation: crudOperation });
 
-    // Bail out if there are critical validation errors, keeping the skip reason of an ineligible person
+    // Bail out for a person ineligible for the sync: there is nothing to push, and they are to be deactivated
+    const ineligibility = ineligibilityReasonOf(unparsedInput.fieldSets?.[0]);
+    if (ineligibility) {
+      console.log(`BUID: ${buid} is ineligible for the sync: ${ineligibility}`);
+      this.deactivationReason = `Ineligible: ${ineligibility}`;
+      return { } as Input;
+    }
+
+    // Bail out if there are critical validation errors
     if (dataMapper!.criticalValidationErrorMessage) {
       console.error(`Critical validation error for BUID: ${buid}: ${dataMapper!.criticalValidationErrorMessage}`);
-      const skipReason = `${unparsedInput.fieldSets?.[0]?.fieldValues.find(fv => '__skipReason' in fv)?.__skipReason ?? ''}`;
-      this.deactivationReason = skipReason.toUpperCase().startsWith('DEACTIVATE') ? skipReason : undefined;
       return { } as Input;
     }
 

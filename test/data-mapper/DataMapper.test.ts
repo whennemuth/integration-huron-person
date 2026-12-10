@@ -137,7 +137,7 @@ describe('DataMapper', () => {
       // Affiliate is no longer a fallthrough: a person who is no person type has no organization
       expect(mapper.criticalValidationErrorMessage).toBe('Person record is missing required organization field: 123');
       expect(result.fieldSets[0].fieldValues).toContainEqual({
-        __skipReason: 'DEACTIVATE: Non-student with no employee or affiliate info (personId: 123)'
+        __ineligible: 'No person type: Non-student with no employee or affiliate info (personId: 123)'
       });
       
       // Should log a warning about the person being skipped

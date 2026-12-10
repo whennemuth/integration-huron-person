@@ -1,9 +1,10 @@
 import { OrgMapper } from '../../src/data-mapper/DataMapperOrg';
 import {
-  assignStudentOrgs, getCurrentSemesters, getStudentOrgCodes, isCurrentAcademicProgram, isCurrentSemester
+  assignStudentOrgs, getCurrentSemesters, getStudentOrgCodes, isCurrentAcademicProgram, isCurrentSemester,
+  isEnrolledClass, isEnrolledSemester
 } from '../../src/data-mapper/DataMapperOrgStudent';
 import { Term } from '../../src/data-source/CurrentTermsDataSource';
-import { createActivePosition, createMockCurrentTerms, createStudentSemester } from './DataMapperOrgFixtures';
+import { createActivePosition, createMockCurrentTerms, createStudentClass, createStudentSemester } from './DataMapperOrgFixtures';
 
 describe('OrgMapper - student', () => {
   const mockCurrentTerms = createMockCurrentTerms();
@@ -68,6 +69,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -107,6 +110,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   // code is missing
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -189,6 +194,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -245,6 +252,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -293,6 +302,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -330,6 +341,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -366,6 +379,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -406,6 +421,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -454,6 +471,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -490,6 +509,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -532,6 +553,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -560,6 +583,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -592,6 +617,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -627,6 +654,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -674,6 +703,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -691,6 +722,8 @@ describe('OrgMapper - student', () => {
                 academicCareer: {
                   code: 'UGRD'
                 },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',
@@ -728,6 +761,155 @@ describe('OrgMapper - student', () => {
     });
   });
 
+  describe('Class Enrollment Filtering - formOfStudy and studentClass', () => {
+    const studentWith = (studentClass: any, formOfStudy: any = 'ENRL', extra: any = {}) => ({
+      ...extra,
+      studentInfo: {
+        studentSemester: [ createStudentSemester('2261', 'UGRD', 'CAS', 'Y', studentClass, formOfStudy) ]
+      }
+    });
+    const notStudent = { skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)' };
+    const student = { employer: 'CAS', organization: 'CAS', personType: 'Student' };
+    const getOrgs = (person: any) => OrgMapper({ person, currentTerms: mockCurrentTerms }).getOrgs();
+
+    it('should make a student of a current semester with one enrolled class', () => {
+      expect(getOrgs(studentWith([ createStudentClass('E', 'ENRL') ]))).toEqual(student);
+    });
+
+    it('should not make a student of a current semester with a null class list', () => {
+      expect(getOrgs(studentWith(null))).toEqual(notStudent);
+    });
+
+    it('should not make a student of a current semester with no class list', () => {
+      const person = studentWith(null);
+      delete person.studentInfo.studentSemester[0].studentSemesterInfo.studentClass;
+      expect(getOrgs(person)).toEqual(notStudent);
+    });
+
+    it('should not make a student of a current semester with an empty class list', () => {
+      expect(getOrgs(studentWith([]))).toEqual(notStudent);
+    });
+
+    it('should not make a student of a current semester whose classes were all dropped', () => {
+      expect(getOrgs(studentWith([
+        createStudentClass('D', 'DROP'), createStudentClass('D', 'DRWL'), createStudentClass('D', 'CANC')
+      ]))).toEqual(notStudent);
+    });
+
+    it('should not make a student of a current semester whose only class was withdrawn (E/WDRW)', () => {
+      expect(getOrgs(studentWith([ createStudentClass('E', 'WDRW') ]))).toEqual(notStudent);
+    });
+
+    it('should make a student when one class is enrolled among dropped and withdrawn ones', () => {
+      expect(getOrgs(studentWith([
+        createStudentClass('D', 'DROP'), createStudentClass('E', 'WDRW'), createStudentClass('E', 'ENRL')
+      ]))).toEqual(student);
+    });
+
+    it('should make a student of a class enrolled from the waitlist (E/EWAT)', () => {
+      expect(getOrgs(studentWith([ createStudentClass('E', 'EWAT') ]))).toEqual(student);
+    });
+
+    it('should not make a student of a formOfStudy other than ENRL, such as ABRD', () => {
+      expect(getOrgs(studentWith([ createStudentClass() ], 'ABRD'))).toEqual(notStudent);
+    });
+
+    it('should not make a student of a missing formOfStudy', () => {
+      const person = studentWith([ createStudentClass() ]);
+      delete person.studentInfo.studentSemester[0].studentSemesterInfo.formOfStudy;
+      expect(getOrgs(person)).toEqual(notStudent);
+    });
+
+    it('should take student orgs only from the enrolled one of two current semesters', () => {
+      const person = {
+        studentInfo: {
+          studentSemester: [
+            createStudentSemester('2261', 'UGRD', 'CAS', 'Y', [ createStudentClass('D', 'DROP') ]),
+            createStudentSemester('2261', 'GRAD', 'ENG', 'Y', [ createStudentClass('E', 'ENRL') ])
+          ]
+        }
+      };
+      expect(getOrgs(person)).toEqual({ employer: 'ENG', organization: 'ENG', personType: 'Student' });
+    });
+
+    it('should leave a person with no enrolled class to their affiliate type', () => {
+      const person = studentWith([ createStudentClass('D', 'DROP') ], 'ENRL', { affiliateInfo: { affiliateType: [ 'Guest' ] } });
+      expect(getOrgs(person).personType).toEqual('Affiliate');
+    });
+
+    it('should leave a person with no enrolled class to their employee type', () => {
+      const person = studentWith(null, 'ENRL', { employeeInfo: { positions: [ createActivePosition('10003827') ] } });
+      expect(getOrgs(person)).toEqual({ employer: '10003827', organization: '10003827', personType: 'Employee' });
+    });
+  });
+
+  describe('isEnrolledClass', () => {
+    it('should count status E for any reason but WDRW', () => {
+      expect(isEnrolledClass(createStudentClass('E', 'ENRL'))).toBe(true);
+      expect(isEnrolledClass(createStudentClass('E', 'EWAT'))).toBe(true);
+      expect(isEnrolledClass(createStudentClass('E', 'WDRW'))).toBe(false);
+    });
+
+    it('should not count a status other than E', () => {
+      expect(isEnrolledClass(createStudentClass('D', 'DROP'))).toBe(false);
+      expect(isEnrolledClass(createStudentClass('D', 'ENRL'))).toBe(false);
+      expect(isEnrolledClass(createStudentClass('W', 'RCMP'))).toBe(false);
+      expect(isEnrolledClass(createStudentClass('', 'ENRL'))).toBe(false);
+    });
+
+    it('should trim codes and compare them exactly', () => {
+      expect(isEnrolledClass(createStudentClass(' E ', 'ENRL '))).toBe(true);
+      expect(isEnrolledClass(createStudentClass('E', ' WDRW '))).toBe(false);
+      expect(isEnrolledClass(createStudentClass('e', 'ENRL'))).toBe(false);
+    });
+
+    it('should count status E with a missing or blank reason', () => {
+      expect(isEnrolledClass({ enrollmentStatus: { code: 'E' } })).toBe(true);
+      expect(isEnrolledClass({ enrollmentStatus: { code: 'E' }, enrollmentReason: null })).toBe(true);
+      expect(isEnrolledClass(createStudentClass('E', ''))).toBe(true);
+    });
+
+    it('should not count a missing class or status', () => {
+      expect(isEnrolledClass(undefined)).toBe(false);
+      expect(isEnrolledClass(null)).toBe(false);
+      expect(isEnrolledClass({})).toBe(false);
+      expect(isEnrolledClass({ enrollmentStatus: null, enrollmentReason: { code: 'ENRL' } })).toBe(false);
+    });
+  });
+
+  describe('isEnrolledSemester', () => {
+    const semester = (studentClass: any, formOfStudy: any = 'ENRL') =>
+      createStudentSemester('2261', 'UGRD', 'CAS', 'Y', studentClass, formOfStudy);
+
+    it('should need formOfStudy ENRL, trimmed', () => {
+      expect(isEnrolledSemester(semester([ createStudentClass() ], 'ENRL'))).toBe(true);
+      expect(isEnrolledSemester(semester([ createStudentClass() ], ' ENRL '))).toBe(true);
+      expect(isEnrolledSemester(semester([ createStudentClass() ], 'ABRD'))).toBe(false);
+      expect(isEnrolledSemester(semester([ createStudentClass() ], ''))).toBe(false);
+      expect(isEnrolledSemester(semester([ createStudentClass() ], null))).toBe(false);
+      const noForm: any = semester([ createStudentClass() ]);
+      delete noForm.studentSemesterInfo.formOfStudy;
+      expect(isEnrolledSemester(noForm)).toBe(false);
+    });
+
+    it('should need at least one enrolled class', () => {
+      expect(isEnrolledSemester(semester([ createStudentClass('D', 'DROP'), createStudentClass('E', 'ENRL') ]))).toBe(true);
+      expect(isEnrolledSemester(semester([ createStudentClass('D', 'DROP'), createStudentClass('E', 'WDRW') ]))).toBe(false);
+      expect(isEnrolledSemester(semester([]))).toBe(false);
+      expect(isEnrolledSemester(semester(null))).toBe(false);
+    });
+
+    it('should accept a single class object in place of a list', () => {
+      expect(isEnrolledSemester(semester(createStudentClass('E', 'ENRL')))).toBe(true);
+      expect(isEnrolledSemester(semester(createStudentClass('E', 'WDRW')))).toBe(false);
+    });
+
+    it('should not count a semester without studentSemesterInfo', () => {
+      expect(isEnrolledSemester({})).toBe(false);
+      expect(isEnrolledSemester(undefined)).toBe(false);
+    });
+  });
+
   describe('isCurrentAcademicProgram', () => {
     it('should be true only for isCurrentAcademicProgram=Y', () => {
       expect(isCurrentAcademicProgram({ isCurrentAcademicProgram: 'Y' })).toBe(true);
@@ -742,6 +924,13 @@ describe('OrgMapper - student', () => {
       const current = createStudentSemester('2261', 'UGRD', 'CAS');
       const past = createStudentSemester('2251', 'UGRD', 'ENG');
       expect(getCurrentSemesters([ past, current ], mockCurrentTerms, 'P1')).toEqual([ current ]);
+    });
+
+    it('should leave out a current semester that is not enrolled', () => {
+      const enrolled = createStudentSemester('2261', 'UGRD', 'CAS');
+      const dropped = createStudentSemester('2261', 'GRAD', 'ENG', 'Y', [ createStudentClass('D', 'DROP') ]);
+      const noClasses = createStudentSemester('2261', 'GRAD', 'SED', 'Y', null);
+      expect(getCurrentSemesters([ dropped, enrolled, noClasses ], mockCurrentTerms, 'P1')).toEqual([ enrolled ]);
     });
   });
 

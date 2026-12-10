@@ -83,7 +83,7 @@ const determineSkipReason = (params: {
  * Priority is determined by the OrgTypes array (employeeInfo > studentInfo > affiliateInfo).
  * Each source's rules live in its own module:
  * - employeeInfo: DataMapperOrgEmployee.ts (active positions, main position first)
- * - studentInfo: DataMapperOrgStudent.ts (current semesters and programs, academicGroup codes)
+ * - studentInfo: DataMapperOrgStudent.ts (current, enrolled semesters and current programs, academicGroup codes)
  * - affiliateInfo: DataMapperOrgAffiliate.ts (affiliateType set, guestUntil blank or not past)
  * A person who is none of the three gets no organization fields and no personType.
  * For students, both primary (employer/organization) and secondary (secondaryUnit/additionalUnit)

@@ -1,5 +1,5 @@
 import { OrgMapper } from '../../src/data-mapper/DataMapperOrg';
-import { createActivePosition, createMockCurrentTerms, createStudentSemester } from './DataMapperOrgFixtures';
+import { createActivePosition, createMockCurrentTerms, createStudentClass, createStudentSemester } from './DataMapperOrgFixtures';
 
 // Source priority, skip reasons and end-to-end assignment. Each source's own rules are tested in
 // DataMapperOrgEmployee.test.ts, DataMapperOrgStudent.test.ts and DataMapperOrgAffiliate.test.ts.
@@ -100,6 +100,8 @@ describe('OrgMapper', () => {
               studentSemesterInfo: {
                 academicTerm: { term: { code: '2261' } },
                 academicCareer: { code: 'UGRD' },
+                formOfStudy: 'ENRL',
+                studentClass: [ createStudentClass() ],
                 degreeProgram: [
                   {
                     isCurrentAcademicProgram: 'Y',

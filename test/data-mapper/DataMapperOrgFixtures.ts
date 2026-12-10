@@ -36,17 +36,28 @@ export const createMockCurrentTerms = (): Term[] => [
   }
 ];
 
+// Helper to create a studentClass entry (enrolled, for ENRL, by default)
+export const createStudentClass = (status: string = 'E', reason: string = 'ENRL') => ({
+  enrollmentStatus: { code: status },
+  enrollmentReason: { code: reason }
+});
+
 // Helper to create a student semester with degree program structure
 // Both primary (employer/organization) and secondary (secondaryUnit/additionalUnit) codes are
 // sourced from degreeProgram.academicGroup.code
+// The semester is enrolled (formOfStudy ENRL, one enrolled class) unless studentClass says otherwise
 export const createStudentSemester = (
   termCode: string, 
   careerCode: string, 
   orgCode: string,
-  isCurrentProgram: 'Y' | 'N' = 'Y'
+  isCurrentProgram: 'Y' | 'N' = 'Y',
+  studentClass: any = [ createStudentClass() ],
+  formOfStudy: any = 'ENRL'
 ) => {
   return {
     studentSemesterInfo: {
+      formOfStudy,
+      studentClass,
       academicTerm: {
         term: {
           code: termCode

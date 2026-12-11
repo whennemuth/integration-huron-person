@@ -806,8 +806,19 @@ describe('OrgMapper - student', () => {
       ]))).toEqual(student);
     });
 
-    it('should make a student of a class enrolled from the waitlist (E/EWAT)', () => {
-      expect(getOrgs(studentWith([ createStudentClass('E', 'EWAT') ]))).toEqual(student);
+    it('should not make a student of a current semester whose only class is wait-listed (E/EWAT)', () => {
+      expect(getOrgs(studentWith([ createStudentClass('E', 'EWAT') ]))).toEqual(notStudent);
+    });
+
+    it('should not make a student of a current semester whose classes are all wait-listed or withdrawn', () => {
+      expect(getOrgs(studentWith([
+        createStudentClass('E', 'EWAT'), createStudentClass('E', 'EWAT'), createStudentClass('E', 'WDRW'),
+        createStudentClass('D', 'DRWL')
+      ]))).toEqual(notStudent);
+    });
+
+    it('should make a student when one class is enrolled among wait-listed ones', () => {
+      expect(getOrgs(studentWith([ createStudentClass('E', 'EWAT'), createStudentClass('E', 'ENRL') ]))).toEqual(student);
     });
 
     it('should not make a student of a formOfStudy other than ENRL, such as ABRD', () => {
@@ -844,9 +855,10 @@ describe('OrgMapper - student', () => {
   });
 
   describe('isEnrolledClass', () => {
-    it('should count status E for any reason but WDRW', () => {
+    it('should count status E for any reason but WDRW and EWAT', () => {
       expect(isEnrolledClass(createStudentClass('E', 'ENRL'))).toBe(true);
-      expect(isEnrolledClass(createStudentClass('E', 'EWAT'))).toBe(true);
+      expect(isEnrolledClass(createStudentClass('E', 'EWAT'))).toBe(false);
+      expect(isEnrolledClass(createStudentClass('E', ' EWAT '))).toBe(false);
       expect(isEnrolledClass(createStudentClass('E', 'WDRW'))).toBe(false);
     });
 

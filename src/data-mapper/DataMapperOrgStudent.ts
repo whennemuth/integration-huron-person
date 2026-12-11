@@ -16,8 +16,11 @@ export const ENROLLED_FORMS_OF_STUDY: readonly string[] = [ 'ENRL' ];
 /** The studentClass enrollmentStatus codes of a class the student is enrolled in. */
 export const ENROLLED_CLASS_STATUSES: readonly string[] = [ 'E' ];
 
-/** The studentClass enrollmentReason codes that keep a class from counting, whatever its status: WDRW (withdrawn). */
-export const EXCLUDED_CLASS_REASONS: readonly string[] = [ 'WDRW' ];
+/**
+ * The studentClass enrollmentReason codes that keep a class from counting, whatever its status: WDRW (withdrawn)
+ * and EWAT (on a wait list: the requirements' author does not count wait-listed classes).
+ */
+export const EXCLUDED_CLASS_REASONS: readonly string[] = [ 'WDRW', 'EWAT' ];
 
 const trimmedCode = (value: any): string => `${value?.code ?? ''}`.trim();
 
@@ -50,7 +53,7 @@ export const isCurrentSemester = (semester: any, currentTerms: Term[]): boolean 
 /**
  * Determines if a class counts as enrollment: its enrollmentStatus code is one of
  * ENROLLED_CLASS_STATUSES ('E') and its enrollmentReason code is not one of EXCLUDED_CLASS_REASONS
- * ('WDRW'). Codes are trimmed and compared exactly. A blank reason does not exclude the class.
+ * ('WDRW', 'EWAT'). Codes are trimmed and compared exactly. A blank reason does not exclude the class.
  *
  * @param studentClass - One entry of studentSemesterInfo.studentClass
  * @returns true if the class counts as enrollment, false otherwise

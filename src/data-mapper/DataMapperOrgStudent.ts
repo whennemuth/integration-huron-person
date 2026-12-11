@@ -8,8 +8,8 @@ import { isEmpty, isNotEmpty } from '../Utils';
  */
 
 /**
- * The formOfStudy values of an enrolled semester. 'ABRD' (Study Abroad) is under review with the
- * requirements' author and may be added here.
+ * The formOfStudy values of an enrolled semester. 'ABRD' (Study Abroad) does not count: the requirements' author
+ * rejected it.
  */
 export const ENROLLED_FORMS_OF_STUDY: readonly string[] = [ 'ENRL' ];
 

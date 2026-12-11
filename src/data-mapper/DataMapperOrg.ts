@@ -7,7 +7,7 @@ import { ReadOrganizations } from "../data-target/crud/ReadOrganizations";
 import { getLocalConfig, isEmpty, isNotEmpty, removeEmptyValues, removeNullValues as removeNulls } from '../Utils';
 import { TestEnvironment } from 'integration-core';
 import { PERSON_TYPE } from "./DataMapperTitle";
-import { getEmployeeOrgCodes } from "./DataMapperOrgEmployee";
+import { getEmployeeOrgCodes, isActivePosition } from "./DataMapperOrgEmployee";
 import { assignStudentOrgs, getCurrentSemesters, getStudentOrgCodes } from "./DataMapperOrgStudent";
 import { AFFILIATE_ORG_ID, qualifiesAsAffiliate } from "./DataMapperOrgAffiliate";
 
@@ -82,7 +82,8 @@ const determineSkipReason = (params: {
  *
  * Priority is determined by the OrgTypes array (employeeInfo > studentInfo > affiliateInfo).
  * Each source's rules live in its own module:
- * - employeeInfo: DataMapperOrgEmployee.ts (active positions, main position first)
+ * - employeeInfo: DataMapperOrgEmployee.ts (active positions: by date, sapEmpStatus code 1 or 3, not a student
+ *   employee's subgroup; main position first)
  * - studentInfo: DataMapperOrgStudent.ts (current, enrolled semesters and current programs, academicGroup codes)
  * - affiliateInfo: DataMapperOrgAffiliate.ts (affiliateType set, guestUntil blank or not past)
  * A person who is none of the three gets no organization fields and no personType.
@@ -144,7 +145,7 @@ export const OrgMapper = (params: OrgMapperParams): { getOrgs: () => OrgAssignme
   // Check if student-only with no current term enrollment (for skip determination)
   const skipReason = determineSkipReason({
     personId,
-    hasEmployee: employeePositions.length > 0,
+    hasEmployee: employeePositions.some((pos: any) => isActivePosition(pos)),
     hasAffiliate: isAffiliate,
     studentClue,
     semesterCount: studentSemester.length,

@@ -181,6 +181,7 @@ describe('DataMapper', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -193,6 +194,7 @@ describe('DataMapper', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                 },
                 Department: {
@@ -278,13 +280,13 @@ describe('DataMapper', () => {
           positions: [
             {
               positionInfo: {
-                BasicData: { mainPernrIndicator: 'Y', employmentDate: '20200101', terminationDate: '' },
+                BasicData: { mainPernrIndicator: 'Y', sapEmpStatus: { code: '3' }, employmentDate: '20200101', terminationDate: '' },
                 Department: { organizationalUnit: '10003827' }
               }
             },
             {
               positionInfo: {
-                BasicData: { mainPernrIndicator: 'N', employmentDate: '20200101' },
+                BasicData: { mainPernrIndicator: 'N', sapEmpStatus: { code: '3' }, employmentDate: '20200101' },
                 Department: { organizationalUnit: '20003827' }
               }
             }

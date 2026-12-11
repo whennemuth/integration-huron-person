@@ -7,6 +7,7 @@ export const createActivePosition = (orgUnit: string, mainPernrIndicator: string
   positionInfo: {
     BasicData: {
       mainPernrIndicator,
+      sapEmpStatus: { code: '3', description: 'Active' },
       employmentDate: '20200101', // Past date
       terminationDate: ''  // Empty = active+ status (ongoing, no end date)
     },

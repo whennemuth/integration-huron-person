@@ -239,6 +239,7 @@ describe('OrgMapper', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -263,6 +264,7 @@ describe('OrgMapper', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -296,11 +298,11 @@ describe('OrgMapper', () => {
       };
       const mapperWithConversion = OrgMapper({ person, currentTerms: mockCurrentTerms, removeNullValues: true });
       const resultWith = mapperWithConversion.getOrgs();
-      expect(resultWith).toEqual({});
+      expect(resultWith).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' }); // No active position, no person type
 
       const mapperWithout = OrgMapper({ person, currentTerms: mockCurrentTerms, removeNullValues: false });
       const resultWithout = mapperWithout.getOrgs();
-      expect(resultWithout).toEqual({}); // No person type
+      expect(resultWithout).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' }); // No person type
     });
 
     it('should handle complex nested data', () => {

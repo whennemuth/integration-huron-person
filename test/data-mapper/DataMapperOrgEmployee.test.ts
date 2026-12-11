@@ -1,6 +1,9 @@
 import { OrgMapper } from '../../src/data-mapper/DataMapperOrg';
-import { getEmployeeOrgCodes, getPositionStatus, isValidDate } from '../../src/data-mapper/DataMapperOrgEmployee';
-import { createActivePosition, createMockCurrentTerms } from './DataMapperOrgFixtures';
+import {
+  ACTIVE_SAP_EMP_STATUS_CODES, getEmployeeOrgCodes, getPositionStatus, hasActiveSapEmpStatus, isActivePosition,
+  isStudentEmployeePosition, isValidDate, positionExclusionOf
+} from '../../src/data-mapper/DataMapperOrgEmployee';
+import { createActivePosition, createMockCurrentTerms, createStudentSemester } from './DataMapperOrgFixtures';
 
 describe('OrgMapper - employee', () => {
   const mockCurrentTerms = createMockCurrentTerms();
@@ -14,6 +17,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -26,6 +30,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -54,6 +59,7 @@ describe('OrgMapper - employee', () => {
             {
               positionInfo: {
                 BasicData: {
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -66,6 +72,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -214,6 +221,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: futureDate
                 },
@@ -238,6 +246,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: ''
                 },
@@ -262,6 +271,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate
                   // terminationDate is undefined
                 },
@@ -286,6 +296,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: 'invalid'
                 },
@@ -310,6 +321,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: yesterdayStr
                 },
@@ -323,7 +335,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({});
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' });
     });
 
     it('should exclude position with status "inactive" (employmentDate empty)', () => {
@@ -334,6 +346,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '',
                   terminationDate: futureDate
                 },
@@ -347,7 +360,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({});
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' });
     });
 
     it('should exclude position with status "inactive" (employmentDate undefined)', () => {
@@ -371,7 +384,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({});
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' });
     });
 
     it('should exclude position with status "inactive" (employmentDate invalid format)', () => {
@@ -382,6 +395,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: 'invalid',
                   terminationDate: futureDate
                 },
@@ -395,7 +409,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({});
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' });
     });
 
     it('should exclude position with status "inactive" (both dates empty)', () => {
@@ -406,6 +420,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '',
                   terminationDate: ''
                 },
@@ -419,7 +434,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({});
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' });
     });
 
     it('should exclude position with status "inactive" (both dates undefined)', () => {
@@ -442,7 +457,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({});
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' });
     });
 
     it('should exclude position when employment has not started yet (employmentDate > currentDate)', () => {
@@ -453,6 +468,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: tomorrowStr,
                   terminationDate: futureDate
                 },
@@ -466,7 +482,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({});
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' });
     });
 
     it('should filter to only active positions when mixed with inactive', () => {
@@ -477,6 +493,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: yesterdayStr // Terminated
                 },
@@ -489,6 +506,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: futureDate // Active
                 },
@@ -513,6 +531,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: '' // active+
                 },
@@ -525,6 +544,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: futureDate // active
                 },
@@ -554,6 +574,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: '' // active+
                 },
@@ -566,6 +587,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: futureDate // active
                 },
@@ -595,6 +617,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: '' // N + active+
                 },
@@ -607,6 +630,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: '' // Y + active+
                 },
@@ -619,6 +643,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: futureDate // N + active
                 },
@@ -631,6 +656,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: pastDate,
                   terminationDate: futureDate // Y + active
                 },
@@ -671,7 +697,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({}); // Filtered out as inactive, no person type
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' }); // Filtered out as inactive, no person type
     });
 
     it('should validate date format strictly (reject invalid dates)', () => {
@@ -682,6 +708,7 @@ describe('OrgMapper - employee', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200230', // February 30 doesn't exist
                   terminationDate: futureDate
                 },
@@ -695,7 +722,7 @@ describe('OrgMapper - employee', () => {
       };
       const mapper = OrgMapper({ person, currentTerms: mockCurrentTerms });
       const result = mapper.getOrgs();
-      expect(result).toEqual({}); // Invalid date treated as inactive, no person type
+      expect(result).toEqual({ skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' }); // Invalid date treated as inactive, no person type
     });
   });
 
@@ -747,7 +774,7 @@ describe('OrgMapper - employee', () => {
     const currentDate = new Date(2026, 5, 15);
     const position = (organizationalUnit: string, mainPernrIndicator: string, terminationDate: string = '') => ({
       positionInfo: {
-        BasicData: { mainPernrIndicator, employmentDate: '20200101', terminationDate },
+        BasicData: { mainPernrIndicator, sapEmpStatus: { code: '3' }, employmentDate: '20200101', terminationDate },
         Department: { organizationalUnit }
       }
     });
@@ -769,6 +796,128 @@ describe('OrgMapper - employee', () => {
 
     it('should return no codes for no positions', () => {
       expect(getEmployeeOrgCodes({ positions: [], personId: 'P1', currentDate })).toEqual([]);
+    });
+  });
+
+  describe('Staff conditions: sapEmpStatus code and student employee subgroup', () => {
+    // An active-by-date position (code 3) with its BasicData overridden
+    const positionWith = (orgUnit: string, basicData: any, mainPernrIndicator: string = 'N') => {
+      const position: any = createActivePosition(orgUnit, mainPernrIndicator);
+      position.positionInfo.BasicData = { ...position.positionInfo.BasicData, ...basicData };
+      return position;
+    };
+    const withCode = (code: any, description?: string) => ({ sapEmpStatus: { code, description } });
+    const withSubGroup = (description: any) => ({ employeeSubGroup: { code: '39', description } });
+    const NO_TYPE = { skipReason: 'Non-student with no employee or affiliate info (personId: UNKNOWN)' };
+
+    it('should accept only the codes 1 and 3', () => {
+      expect(ACTIVE_SAP_EMP_STATUS_CODES).toEqual(['1', '3']);
+    });
+
+    it('should accept code 1 even when its description reads "Inactive"', () => {
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode('1', 'Inactive')))).toBe(true);
+      expect(isActivePosition(positionWith('A', withCode('1', 'Inactive')))).toBe(true);
+    });
+
+    it('should accept code 3, and a code with surrounding whitespace', () => {
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode('3', 'Active')))).toBe(true);
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode(' 3 ')))).toBe(true);
+    });
+
+    it('should refuse codes 0, 2 and 4, whatever their description', () => {
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode('0', 'Withdrawn')))).toBe(false);
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode('2', 'Retiree')))).toBe(false);
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode('4', 'Active')))).toBe(false);
+    });
+
+    it('should refuse a blank, null or missing code', () => {
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode('')))).toBe(false);
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode('  ')))).toBe(false);
+      expect(hasActiveSapEmpStatus(positionWith('A', withCode(null)))).toBe(false);
+      expect(hasActiveSapEmpStatus(positionWith('A', { sapEmpStatus: {} }))).toBe(false);
+      expect(hasActiveSapEmpStatus(positionWith('A', { sapEmpStatus: undefined }))).toBe(false);
+      expect(hasActiveSapEmpStatus({})).toBe(false);
+    });
+
+    it('should treat a subgroup starting with the word "Student" as a student employee\'s', () => {
+      for (const description of ['Student Undergrad', 'Student Graduate', 'Student PhD', 'Student One-Time',
+        'student undergrad', '  Student Graduate  ', 'Student']) {
+        expect(isStudentEmployeePosition(positionWith('A', withSubGroup(description)))).toBe(true);
+      }
+    });
+
+    it('should not treat other subgroups as a student employee\'s', () => {
+      for (const description of ['SNSFS', 'Exempt', 'Non-Student', 'Students', 'StudentWorker', '', null, undefined]) {
+        expect(isStudentEmployeePosition(positionWith('A', withSubGroup(description)))).toBe(false);
+      }
+      expect(isStudentEmployeePosition(positionWith('A', {}))).toBe(false);
+      expect(isStudentEmployeePosition({})).toBe(false);
+    });
+
+    it('should give a reason for each condition a position fails, and none when it counts', () => {
+      expect(positionExclusionOf(positionWith('A', withCode('3')))).toBeUndefined();
+      expect(positionExclusionOf(positionWith('A', { employmentDate: '' }))).toMatch(/not active by its dates/);
+      expect(positionExclusionOf(positionWith('A', withCode('4')))).toMatch(/sapEmpStatus code \(4\)/);
+      expect(positionExclusionOf(positionWith('A', { sapEmpStatus: undefined }))).toMatch(/sapEmpStatus code \(none\)/);
+      expect(positionExclusionOf(positionWith('A', withSubGroup('Student PhD')))).toMatch(/student employee/);
+    });
+
+    it('should still apply the date rules to a position with an accepted code', () => {
+      expect(isActivePosition(positionWith('A', { ...withCode('3'), terminationDate: '20200102' }))).toBe(false);
+    });
+
+    it('should let the next position take over when the main one has a refused code', () => {
+      const positions = [
+        positionWith('MAIN', withCode('2', 'Withdrawn'), 'Y'),
+        positionWith('NEXT', withCode('3'))
+      ];
+      expect(getEmployeeOrgCodes({ positions, personId: 'P1' })).toEqual(['NEXT']);
+      const result = OrgMapper({ person: { employeeInfo: { positions } }, currentTerms: mockCurrentTerms }).getOrgs();
+      expect(result).toEqual({ employer: 'NEXT', organization: 'NEXT', personType: 'Employee' });
+    });
+
+    it('should let the next position take over when the main one is a student employee\'s', () => {
+      const positions = [
+        positionWith('MAIN', withSubGroup('Student Undergrad'), 'Y'),
+        positionWith('NEXT', withSubGroup('Exempt'))
+      ];
+      expect(getEmployeeOrgCodes({ positions, personId: 'P1' })).toEqual(['NEXT']);
+    });
+
+    it('should not keep a dropped position as a secondary unit', () => {
+      const positions = [
+        positionWith('MAIN', withCode('3'), 'Y'),
+        positionWith('LOA', withCode('4', 'LOA'))
+      ];
+      expect(getEmployeeOrgCodes({ positions, personId: 'P1' })).toEqual(['MAIN']);
+    });
+
+    it('should leave a person whose only position is on leave (code 4) with no person type', () => {
+      const person = { employeeInfo: { positions: [ positionWith('LOA', withCode('4', 'LOA'), 'Y') ] } };
+      expect(OrgMapper({ person, currentTerms: mockCurrentTerms }).getOrgs()).toEqual(NO_TYPE);
+    });
+
+    it('should leave a student employee with no enrollment with no person type', () => {
+      const person = { employeeInfo: { positions: [ positionWith('DEPT', withSubGroup('Student Undergrad'), 'Y') ] } };
+      expect(OrgMapper({ person, currentTerms: mockCurrentTerms }).getOrgs()).toEqual(NO_TYPE);
+    });
+
+    it('should make an enrolled student employee a student, with the org of their enrollment', () => {
+      const person = {
+        employeeInfo: { positions: [ positionWith('DEPT', withSubGroup('Student Graduate'), 'Y') ] },
+        studentInfo: { studentSemester: [ createStudentSemester('2261', 'UGRD', 'CAS', 'Y') ] }
+      };
+      expect(OrgMapper({ person, currentTerms: mockCurrentTerms }).getOrgs())
+        .toEqual({ employer: 'CAS', organization: 'CAS', personType: 'Student' });
+    });
+
+    it('should word the reason for a student-only person with an inactive position as for a student-only person', () => {
+      const person = {
+        employeeInfo: { positions: [ positionWith('DEPT', withCode('0', 'Withdrawn'), 'Y') ] },
+        studentInfo: { studentSemester: [ createStudentSemester('1999', 'UGRD', 'CAS', 'Y') ] }
+      };
+      expect(OrgMapper({ person, currentTerms: mockCurrentTerms }).getOrgs())
+        .toEqual({ skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)' });
     });
   });
 });

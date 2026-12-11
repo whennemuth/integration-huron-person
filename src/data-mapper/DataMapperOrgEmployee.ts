@@ -99,10 +99,61 @@ export const getPositionStatus = (position: any, currentDate: Date = new Date())
   return 'active';
 };
 
-const logTerminated = (pos: any, personId: string) => {
+/**
+ * The sapEmpStatus codes of a position that counts towards Staff. Only the code is read: the descriptions were
+ * entered freeform and are unreliable (code '1' often reads "Inactive" but counts). Any other code ('0', '2',
+ * '4' LOA, ...), or a blank or missing one, does not count, whatever the position's dates.
+ */
+export const ACTIVE_SAP_EMP_STATUS_CODES: readonly string[] = ['1', '3'];
+
+/**
+ * True if the position belongs to a student employee: its employeeSubGroup description starts with the word
+ * "Student" (Student Undergrad, Student Graduate, Student PhD, Student One-Time), ignoring case and surrounding
+ * whitespace. Such a person is a student, not staff: their org comes from their enrollment.
+ */
+export const isStudentEmployeePosition = (position: any): boolean => {
+  const description = position?.positionInfo?.BasicData?.employeeSubGroup?.description;
+  return typeof description === 'string' && /^student\b/i.test(description.trim());
+};
+
+/**
+ * True if the position's sapEmpStatus code, trimmed, is in ACTIVE_SAP_EMP_STATUS_CODES.
+ */
+export const hasActiveSapEmpStatus = (position: any): boolean => {
+  const code = position?.positionInfo?.BasicData?.sapEmpStatus?.code;
+  return code !== undefined && code !== null && ACTIVE_SAP_EMP_STATUS_CODES.includes(`${code}`.trim());
+};
+
+/**
+ * Why the position does not count towards Staff, or undefined if it does. A position counts when its dates make it
+ * active (getPositionStatus: active or active+), its sapEmpStatus code is accepted, and it is not a student
+ * employee's.
+ */
+export const positionExclusionOf = (position: any, currentDate: Date = new Date()): string | undefined => {
+  const status = getPositionStatus(position, currentDate);
+  if (status === 'inactive') {
+    return 'Position is not active by its dates';
+  }
+  if (!hasActiveSapEmpStatus(position)) {
+    const code = position?.positionInfo?.BasicData?.sapEmpStatus?.code;
+    return `Position's sapEmpStatus code (${code ?? 'none'}) is not one of ${ACTIVE_SAP_EMP_STATUS_CODES.join(', ')}`;
+  }
+  if (isStudentEmployeePosition(position)) {
+    return 'Position is a student employee\'s';
+  }
+  return undefined;
+};
+
+/**
+ * True if the position counts towards Staff (see positionExclusionOf).
+ */
+export const isActivePosition = (position: any, currentDate: Date = new Date()): boolean =>
+  positionExclusionOf(position, currentDate) === undefined;
+
+const logDropped = (pos: any, personId: string, reason: string) => {
   const { BasicData: { position } = {}, Department = {} } = pos?.positionInfo || {};
   const json = JSON.stringify({ position, Department });
-  console.log(`⚠ Person ${personId}: Position is terminated: ${json}`);
+  console.log(`⚠ Person ${personId}: ${reason}: ${json}`);
 }
 
 export type EmployeeOrgParams = {
@@ -112,21 +163,20 @@ export type EmployeeOrgParams = {
 };
 
 /**
- * Returns the organizationalUnit of each active (or active+) position, trimmed, in priority order:
- * the main position (mainPernrIndicator=Y) first, then active before active+, otherwise source order.
- * Inactive positions are logged and left out. Duplicates are kept: the caller dedupes.
+ * Returns the organizationalUnit of each position that counts towards Staff (positionExclusionOf), trimmed, in
+ * priority order: the main position (mainPernrIndicator=Y) first, then active before active+, otherwise source
+ * order. Other positions are logged with the reason and left out. Duplicates are kept: the caller dedupes.
  */
 export const getEmployeeOrgCodes = (params: EmployeeOrgParams): string[] => {
   const { positions, personId, currentDate = new Date() } = params;
 
-  // First, filter to only include active positions (active or active+)
+  // First, filter to only include positions that count towards Staff
   const activePositions = positions.filter((pos: any) => {
-    const status = getPositionStatus(pos, currentDate);
-    const active = status === 'active' || status === 'active+';
-    if (!active) {
-      logTerminated(pos, personId);
+    const exclusion = positionExclusionOf(pos, currentDate);
+    if (exclusion) {
+      logDropped(pos, personId, exclusion);
     }
-    return active;
+    return !exclusion;
   });
 
   // Sort active positions by:

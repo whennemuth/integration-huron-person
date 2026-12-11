@@ -9,6 +9,7 @@ import {
 import { IApiClient } from '../src/ApiClient';
 import { Config } from '../src/config/Config';
 import { HuronPersonDataTarget, PersonPushResponse } from '../src/data-target/PersonDataTarget';
+import { SOFT_DELETE_NOT_IN_TARGET } from '../src/data-target/PersonDataTargetDelete';
 import { ReadPerson } from '../src/data-target/crud/ReadPerson';
 import { HuronPerson } from '../src/data-target/crud/Person';
 
@@ -859,6 +860,37 @@ describe('HuronPersonDataTarget', () => {
         [addedData[0], CrudOperation.CREATE],
         [updatedData[0], CrudOperation.UPDATE]
       ]);
+    });
+
+    it('tells the push recorder of a delete that found nobody in the target, and still counts it a failure', async () => {
+      const dataTarget = new HuronPersonDataTarget({ config: mockConfig });
+      const id = (record: FieldSet) => record.fieldValues.find((fv: any) => 'sourceIdentifier' in fv)?.sourceIdentifier;
+      const record = (sourceIdentifier: string): FieldSet => ({ fieldValues: [ { sourceIdentifier } ] });
+      const messages: Record<string, string> = {
+        gone: SOFT_DELETE_NOT_IN_TARGET,
+        error: 'Cannot perform soft delete: HRN lookup by sourceIdentifier encountered an error',
+        updateGone: SOFT_DELETE_NOT_IN_TARGET
+      };
+      jest.spyOn(dataTarget, 'pushOne').mockImplementation(async ({ data, crud }: PushOneParms) => {
+        const message = messages[id(data) as string];
+        return { status: message ? Status.FAILURE : Status.SUCCESS, message: message ?? '', crud,
+          timestamp: new Date(), primaryKey: [] };
+      });
+      const recordSuccess = jest.fn();
+      const recordNotInTarget = jest.fn();
+      (dataTarget as any).pushRecorder = { recordSuccess, recordNotInTarget };
+      const removed = [ record('ok'), record('gone'), record('error') ];
+      const updated = [ record('updateGone') ];
+
+      const result = await dataTarget.pushAll({ added: [], updated, removed });
+
+      expect(result.failures).toHaveLength(3);
+      expect(recordNotInTarget.mock.calls).toEqual([ [ removed[1] ] ]);
+      expect(recordSuccess.mock.calls).toEqual([ [ removed[0], CrudOperation.DELETE ] ]);
+
+      // A recorder without recordNotInTarget is told only of successes
+      (dataTarget as any).pushRecorder = { recordSuccess: jest.fn() };
+      await expect(dataTarget.pushAll({ added: [], updated: [], removed: [ record('gone') ] })).resolves.toBeDefined();
     });
 
     it('takes a push recorder from its parameters', () => {

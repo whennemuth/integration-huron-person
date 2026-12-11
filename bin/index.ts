@@ -31,6 +31,7 @@ export { PersonResponse, ReadPerson, ReadPersonParams, getPersonData, HuronPerso
 export { ReadPeople } from '../src/data-target/crud/ReadPeople';
 export { ListPeople } from '../src/data-target/crud/ListPeople';
 export { HuronPersonDataTarget, PersonPushRequest, PersonPushResponse } from '../src/data-target/PersonDataTarget';
+export { isSoftDeleteNotInTarget, SOFT_DELETE_NOT_IN_TARGET } from '../src/data-target/PersonDataTargetDelete';
 
 // Data mapper exports
 export { DataMapper, getDataMapper, _fieldDefinitions as FieldDefinitions } from '../src/data-mapper/DataMapper';

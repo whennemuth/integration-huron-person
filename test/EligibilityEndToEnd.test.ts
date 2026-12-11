@@ -10,6 +10,7 @@ import {
 import { Config } from '../src/config/Config';
 import { EligibilityDeltaStrategy } from '../src/delta-strategy/decorators/Eligibility';
 import { PushedChanges } from '../src/delta-strategy/PushedChanges';
+import { isSoftDeleteNotInTarget, SOFT_DELETE_NOT_IN_TARGET } from '../src/data-target/PersonDataTargetDelete';
 
 const fieldDefinitions = [
   { name: 'sourceIdentifier', type: 'string' as const, required: true, isPrimaryKey: true },
@@ -61,6 +62,8 @@ const hashDelta = (storage: MemoryStorage): DeltaStrategy => ({
 describe('EligibilityDeltaStrategy in EndToEnd', () => {
   let pushes: { id: string, crud: CrudOperation }[];
   let failing: Set<string>;
+  /** People the target does not have: their soft delete fails as HuronPersonDataTargetDelete's does */
+  let notInTarget: Set<string>;
 
   const run = async (people: FieldSet[], storage: MemoryStorage) => {
     const pushedChanges = new PushedChanges();
@@ -72,10 +75,16 @@ describe('EligibilityDeltaStrategy in EndToEnd', () => {
           for (const record of records) {
             const id = `${record.fieldValues.find(fv => 'sourceIdentifier' in fv)?.sourceIdentifier}`;
             pushes.push({ id, crud });
-            const result = { status: failing.has(id) ? Status.FAILURE : Status.SUCCESS, message: '', timestamp: new Date(),
-              primaryKey: [ { sourceIdentifier: id } ], crud };
-            if (failing.has(id)) {
+            const absent = crud === CrudOperation.DELETE && notInTarget.has(id);
+            const failed = failing.has(id) || absent;
+            const result = { status: failed ? Status.FAILURE : Status.SUCCESS, message: absent ? SOFT_DELETE_NOT_IN_TARGET : '',
+              timestamp: new Date(), primaryKey: [ { sourceIdentifier: id } ], crud };
+            if (failed) {
               failures.push(result);
+              // As HuronPersonDataTarget.pushAll() does
+              if (isSoftDeleteNotInTarget(result)) {
+                pushedChanges.recordNotInTarget(record);
+              }
             } else {
               successes.push(result);
               pushedChanges.recordSuccess(record, crud);
@@ -108,6 +117,7 @@ describe('EligibilityDeltaStrategy in EndToEnd', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => undefined);
     pushes = [];
     failing = new Set();
+    notInTarget = new Set();
   });
   afterEach(() => jest.restoreAllMocks());
 
@@ -122,7 +132,7 @@ describe('EligibilityDeltaStrategy in EndToEnd', () => {
 
     expect(pushes).toEqual([ { id: 'U2', crud: CrudOperation.DELETE } ]);
     expect(result.removedCount).toBe(1);
-    expect(outcome).toEqual({ ineligible: 2, deactivated: 1, deactivationFailed: 0, leftOut: 1 });
+    expect(outcome).toEqual({ ineligible: 2, deactivated: 1, notInTarget: 0, deactivationFailed: 0, leftOut: 1 });
     expect(storage.records.get('U2')).toBe(`DELETED:${syncedHashOfU2}`);
     expect(storage.records.has('U3')).toBe(false);
     expect(storage.records.has('U1')).toBe(true);
@@ -142,6 +152,22 @@ describe('EligibilityDeltaStrategy in EndToEnd', () => {
     expect(storage.records.get('U2')!.startsWith('DELETED:')).toBe(false);
   });
 
+  it('marks the record of a person the target no longer has, and does not try again next run', async () => {
+    const storage = new MemoryStorage(new Map());
+    await run([ person('U2', 'Bo') ], storage);
+    const syncedHash = storage.records.get('U2');
+    notInTarget.add('U2');
+
+    const { result, outcome } = await run([ person('U2', 'Bo', 'No person type') ], storage);
+
+    expect(outcome).toEqual({ ineligible: 1, deactivated: 0, notInTarget: 1, deactivationFailed: 0, leftOut: 0 });
+    expect(result.failureCount).toBe(1); // The push still counts it as a failure
+    expect(storage.records.get('U2')).toBe(`DELETED:${syncedHash}`);
+    pushes = [];
+    await run([ person('U2', 'Bo', 'No person type') ], storage);
+    expect(pushes).toEqual([]);
+  });
+
   it('keeps the record unmarked when the deactivation fails, and tries again next run', async () => {
     const storage = new MemoryStorage(new Map());
     await run([ person('U2', 'Bo') ], storage);
@@ -150,7 +176,7 @@ describe('EligibilityDeltaStrategy in EndToEnd', () => {
 
     const { outcome } = await run([ person('U2', 'Bo', 'No person type') ], storage);
 
-    expect(outcome).toEqual({ ineligible: 1, deactivated: 0, deactivationFailed: 1, leftOut: 0 });
+    expect(outcome).toEqual({ ineligible: 1, deactivated: 0, notInTarget: 0, deactivationFailed: 1, leftOut: 0 });
     expect(storage.records.get('U2')).toBe(syncedHash);
     failing.clear();
     pushes = [];

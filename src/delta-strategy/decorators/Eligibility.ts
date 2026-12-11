@@ -9,13 +9,19 @@ import { loggableError } from '../../LoggableError';
 
 /**
  * What became of the ineligible people of one run (EligibilityDeltaStrategy). Every one of them is either
- * left out or a deactivation; a deactivation either succeeded or failed.
+ * left out or a deactivation; a deactivation succeeded, found nobody in the target, or failed.
  */
 export type IneligibleOutcome = {
   /** People the data mapper found ineligible (DataMapperEligibility) */
   ineligible: number;
   /** Ineligible people deactivated in the target this run */
   deactivated: number;
+  /**
+   * Ineligible people whose deactivation found nobody in the target (deleted there by other means): nothing is
+   * left to deactivate, so their baseline record is marked DELETED: as for a deactivation. The push still counts
+   * them as failures.
+   */
+  notInTarget: number;
   /** Ineligible people whose deactivation failed: their baseline record is left as it is, for the next run */
   deactivationFailed: number;
   /** Ineligible people with nothing to deactivate: no API call, and no hash written */
@@ -28,7 +34,10 @@ export type TargetExistenceLookup = { existenceOf(person: FieldSet): Promise<Tar
 export type EligibilityDeltaStrategyParams = {
   config: Config;
   previousStateSource: PreviousStateSource;
-  /** Told of each successful push (HuronPersonDataTarget's pushRecorder), deactivations included */
+  /**
+   * Told of each successful push (HuronPersonDataTarget's pushRecorder), deactivations included, and of each
+   * deactivation that found nobody in the target
+   */
   pushedChanges: PushedChanges;
   /** For a bulk reset's lookups of the ineligible people with no live baseline record */
   lookupPersonInTargetSystemCache?: (person: FieldSet | string) => Promise<any>;
@@ -56,8 +65,10 @@ type IneligiblePerson = {
  * source, and deactivates those the target has from the sync. Each ineligible person:
  * - with a baseline record that is not DELETED:-marked (the sync put them in the target): deactivated (a soft
  *   delete, passed to the data target in the delta's removed list). A successful deactivation marks the record
- *   DELETED:, so the person is not deactivated again, and is reactivated (UPDATED) if they become eligible. A
- *   failed one leaves the record as it is, so the next run tries again.
+ *   DELETED:, so the person is not deactivated again, and is reactivated (UPDATED) if they become eligible. So
+ *   does one that fails only because the target has no such person (deleted there by other means: nothing is
+ *   left to deactivate, and retrying would fail every run). Any other failure leaves the record as it is, so the
+ *   next run tries again.
  * - with no baseline record, or a DELETED: one: nothing (no API call, no hash written). In a bulk reset
  *   (previousStateSource `target`), they are looked up in the target first, and deactivated if they are there.
  *   No record is written for such a deactivation: a person with no record who becomes eligible is looked up and
@@ -189,9 +200,24 @@ export class EligibilityDeltaStrategy implements DeltaStrategy {
 
   /** The primary key values of the ineligible people whose deactivation succeeded */
   deactivatedKeys(): Set<string> {
-    const deactivated = this.params.pushedChanges.deactivatedKeys(this.primaryKeyFields);
+    return this.attemptedAmong(this.params.pushedChanges.deactivatedKeys(this.primaryKeyFields));
+  }
+
+  /** The primary key values of the ineligible people whose deactivation found nobody in the target */
+  notInTargetKeys(): Set<string> {
+    const deactivated = this.deactivatedKeys();
+    const notInTarget = this.attemptedAmong(this.params.pushedChanges.notInTargetKeys(this.primaryKeyFields));
+    return new Set([...notInTarget].filter(key => !deactivated.has(key)));
+  }
+
+  /** The primary key values of the ineligible people whose baseline record is to be marked DELETED: */
+  markedDeletedKeys(): Set<string> {
+    return new Set([...this.deactivatedKeys(), ...this.notInTargetKeys()]);
+  }
+
+  private attemptedAmong(keys: Set<string>): Set<string> {
     return new Set([...this.ineligiblePeople.values()]
-      .filter(person => person.deactivate && deactivated.has(person.key))
+      .filter(person => person.deactivate && keys.has(person.key))
       .map(person => person.key));
   }
 
@@ -200,10 +226,12 @@ export class EligibilityDeltaStrategy implements DeltaStrategy {
     const people = [...this.ineligiblePeople.values()];
     const attempted = people.filter(person => person.deactivate).length;
     const deactivated = this.deactivatedKeys().size;
+    const notInTarget = this.notInTargetKeys().size;
     return {
       ineligible: people.length,
       deactivated,
-      deactivationFailed: attempted - deactivated,
+      notInTarget,
+      deactivationFailed: attempted - deactivated - notInTarget,
       leftOut: people.length - attempted
     };
   }
@@ -267,7 +295,7 @@ export class EligibilityStorage implements DeltaStorage {
     }
 
     const primaryKeyFields = params.primaryKeyFields ?? strategy.keyFields;
-    const deactivated = strategy.deactivatedKeys();
+    const deactivated = strategy.markedDeletedKeys();
     const markDeleted = strategy.dynamoDbMarkDeleted;
 
     const newPreviousData = (params.newPreviousData ?? []).filter(fieldSet => {
@@ -296,7 +324,7 @@ export class EligibilityStorage implements DeltaStorage {
     if (markDeleted && toMarkDeleted.length > 0) {
       try {
         const { marked } = await markDeleted(toMarkDeleted);
-        console.log(`EligibilityStorage: marked ${marked.length} of ${toMarkDeleted.length} deactivated ineligible person(s) as deleted`);
+        console.log(`EligibilityStorage: marked ${marked.length} of ${toMarkDeleted.length} deactivated (or not in the target) ineligible person(s) as deleted`);
       }
       catch (error) {
         console.error(`EligibilityStorage: failed to mark ${toMarkDeleted.length} deactivated ineligible person(s) as deleted ` +

@@ -41,6 +41,15 @@ describe('PushedChanges', () => {
     expect(pushedChanges.changeTypes(KEY)).toEqual(new Map([['U1', 'NEW'], ['U2', 'UPDATED']]));
   });
 
+  it('keeps deletes, and deletes that found nobody in the target, apart from the changes', () => {
+    const pushedChanges = pushed(['U1', CrudOperation.CREATE], ['U3', CrudOperation.DELETE]);
+    pushedChanges.recordNotInTarget(person('U4'));
+    expect(pushedChanges.size).toBe(1);
+    expect(pushedChanges.deactivatedKeys(KEY)).toEqual(new Set(['U3']));
+    expect(pushedChanges.notInTargetKeys(KEY)).toEqual(new Set(['U4']));
+    expect(pushedChanges.changeTypes(KEY).has('U4')).toBe(false);
+  });
+
   it("finds a FieldSet's primary key by name, or without names its first field", () => {
     expect(PushedChanges.primaryKeyOf(person('U1'), KEY)).toEqual({ field: 'sourceIdentifier', value: 'U1' });
     expect(PushedChanges.primaryKeyOf(keyAndHash('U1', 'h'))).toEqual({ field: 'sourceIdentifier', value: 'U1' });

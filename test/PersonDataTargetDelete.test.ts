@@ -5,7 +5,7 @@ import {
   Status
 } from 'integration-core';
 import { Config, TargetPersonDeleteType } from '../src/config/Config';
-import { HuronPersonDataTargetDelete } from '../src/data-target/PersonDataTargetDelete';
+import { HuronPersonDataTargetDelete, isSoftDeleteNotInTarget, SOFT_DELETE_NOT_IN_TARGET } from '../src/data-target/PersonDataTargetDelete';
 import { ReadPerson } from '../src/data-target/crud/ReadPerson';
 import { HuronPerson } from '../src/data-target/crud/Person';
 import { ApiClientForJWT } from '../src/data-target/ApiClientForJWT';
@@ -261,6 +261,8 @@ describe('HuronPersonDataTargetDelete', () => {
       expect(result.result).toBeDefined();
       expect(result.result?.status).toBe(Status.FAILURE);
       expect(result.result?.message).toContain('HRN lookup by sourceIdentifier failed');
+      expect(result.result?.message).toBe(SOFT_DELETE_NOT_IN_TARGET);
+      expect(isSoftDeleteNotInTarget(result.result)).toBe(true);
     });
 
     it('should return FAILURE when sourceIdentifier lookup encounters an error', async () => {
@@ -292,6 +294,17 @@ describe('HuronPersonDataTargetDelete', () => {
       expect(result.result).toBeDefined();
       expect(result.result?.status).toBe(Status.FAILURE);
       expect(result.result?.message).toContain('encountered an error');
+      expect(isSoftDeleteNotInTarget(result.result)).toBe(false);
+    });
+
+    it('should tell only a failed delete with the not-in-target message as not in the target', () => {
+      const result = (status: Status, crud: CrudOperation, message: string) =>
+        ({ status, crud, message, timestamp: new Date(), primaryKey: [] });
+      expect(isSoftDeleteNotInTarget(result(Status.FAILURE, CrudOperation.DELETE, SOFT_DELETE_NOT_IN_TARGET))).toBe(true);
+      expect(isSoftDeleteNotInTarget(result(Status.SUCCESS, CrudOperation.DELETE, SOFT_DELETE_NOT_IN_TARGET))).toBe(false);
+      expect(isSoftDeleteNotInTarget(result(Status.FAILURE, CrudOperation.UPDATE, SOFT_DELETE_NOT_IN_TARGET))).toBe(false);
+      expect(isSoftDeleteNotInTarget(result(Status.FAILURE, CrudOperation.DELETE, 'Cannot perform soft delete: other'))).toBe(false);
+      expect(isSoftDeleteNotInTarget(undefined)).toBe(false);
     });
 
     it('should return FAILURE when neither HRN nor sourceIdentifier is available', async () => {

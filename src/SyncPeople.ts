@@ -261,10 +261,10 @@ class HuronPersonIntegration {
       
       const result: HuronPersonIntegrationResult = await this.endToEnd.execute();
       result.ineligible = eligibility.outcome();
-      const { ineligible, deactivated, deactivationFailed, leftOut } = result.ineligible;
+      const { ineligible, deactivated, notInTarget, deactivationFailed, leftOut } = result.ineligible;
       if (ineligible > 0) {
-        console.log(`Ineligible for the sync: ${ineligible} (${deactivated} deactivated, ${deactivationFailed} failed to deactivate, ` +
-          `${leftOut} left out)`);
+        console.log(`Ineligible for the sync: ${ineligible} (${deactivated} deactivated, ${notInTarget} not in the target, ` +
+          `${deactivationFailed} failed to deactivate, ${leftOut} left out)`);
       }
 
       // Add mapping errors to failure count (they were filtered out by DataMapper before reaching EndToEnd)

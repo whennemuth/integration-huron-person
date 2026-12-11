@@ -269,7 +269,8 @@ So for DynamoDB storage `HuronPersonIntegration.run()` records each successful p
 the push's own change:
 - `PushedChanges` (`src/delta-strategy/PushedChanges.ts`, a `PushRecorder`) is given to `HuronPersonDataTarget`,
   whose `pushAll()` tells it of each success with its `CrudOperation` (create: NEW, update: UPDATED; deletes
-  are kept apart, as `deactivatedKeys()`, for `EligibilityDeltaStrategy`: `markDeleted()` writes their history).
+  are kept apart, as `deactivatedKeys()`, for `EligibilityDeltaStrategy`: `markDeleted()` writes their history),
+  and of each soft delete that failed only because Huron has no such person (`notInTargetKeys()`).
 - `PushedChangeTypesDeltaStrategy` (`src/delta-strategy/decorators/PushedChangeTypes.ts`, applied by
   `HuronPersonIntegration.recordingPushedChanges()`) serves a `PushedChangeTypesStorage`, which adds a
   `changeType` field (and for an update the stored hash as `previousHash`, since storage looks hashes up only for
@@ -289,11 +290,14 @@ no single bu.edu University email from VDS, or `met@bu.edu`) with an `__ineligib
 the delta as if they were not in the source:
 - A baseline record not `DELETED:`-marked: deactivated (added to the delta's `removed`, a soft delete), and on
   success marked `DELETED:` (DynamoDB: `markDeleted()`, built from config as `SyncPerson` does; otherwise in the
-  written record). A failed deactivation leaves the record as it is.
+  written record). So does a deactivation that finds nobody in Huron (deleted there by other means:
+  `isSoftDeleteNotInTarget()`, a lookup that succeeded and found no one), which would otherwise fail every run;
+  the push still counts it a failure. Any other failed deactivation leaves the record as it is, for the next run.
 - No record, or a `DELETED:` one: left out, no API call, no hash. A bulk reset (`target`) looks these up and
   deactivates any the target has, writing no record.
 - Its storage overrides whatever `EndToEnd` would write for an ineligible person, and `run()`'s result carries
-  `ineligible` (`IneligibleOutcome`: deactivated, failed, left out). Deactivations also count as removals.
+  `ineligible` (`IneligibleOutcome`: deactivated, not in the target, failed, left out). Deactivations also count
+  as removals.
 - Works in chunked runs too: it needs only the ineligible people's own baseline records, not the delta's removals.
 - `SinglePersonSync.mapPerson()` returns nothing to push for an ineligible person, so they are deactivated before
   any stored-hash or target comparison.

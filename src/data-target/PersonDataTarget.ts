@@ -15,7 +15,7 @@ import { Config, TargetPersonDeleteType } from '../config/Config';
 import { MappingValidator } from '../data-mapper/MappingValidator';
 import { deepClone } from '../Utils';
 import { ApiClientForJWT, EndpointConfigForJWT, ErrorEventDetails, TargetApiErrorEventProcessor } from './ApiClientForJWT';
-import { DeletePersonResult, HuronPersonDataTargetDelete } from './PersonDataTargetDelete';
+import { DeletePersonResult, HuronPersonDataTargetDelete, isSoftDeleteNotInTarget } from './PersonDataTargetDelete';
 import { HuronPersonDataTargetUpdate, UpdatePersonResult } from './PersonDataTargetUpdate';
 import { HuronSchemaBroker, Method, SchemaPath } from './SchemaBroker';
 
@@ -42,6 +42,11 @@ export interface PersonPushResponse {
  */
 export interface PushRecorder {
   recordSuccess(record: FieldSet, crud: CrudOperation): void;
+  /**
+   * Optional: told of each soft delete that failed only because the target has no such person
+   * (isSoftDeleteNotInTarget). The push still counts it as a failure.
+   */
+  recordNotInTarget?(record: FieldSet): void;
 }
 
 /**
@@ -289,6 +294,9 @@ export class HuronPersonDataTarget implements DataTarget {
         } else {
           console.error(`✗ Failed ${crud} for: ${JSON.stringify(result)}`);
           failures.push(result);
+          if (crud === DELETE && isSoftDeleteNotInTarget(result)) {
+            this.pushRecorder?.recordNotInTarget?.(record);
+          }
         }
       }
     }

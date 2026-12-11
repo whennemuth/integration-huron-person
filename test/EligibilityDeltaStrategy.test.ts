@@ -54,6 +54,7 @@ describe('EligibilityDeltaStrategy', () => {
   };
 
   const deactivationSucceeded = (fieldSet: FieldSet) => pushedChanges.recordSuccess(fieldSet, CrudOperation.DELETE);
+  const deactivationFoundNobody = (fieldSet: FieldSet) => pushedChanges.recordNotInTarget(fieldSet);
 
   beforeEach(() => {
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -85,7 +86,7 @@ describe('EligibilityDeltaStrategy', () => {
 
     expect(ids(delta.added)).toEqual([ 'U1', 'U2' ]);
     expect(baseStorage.fetchPreviousData).not.toHaveBeenCalled();
-    expect(strategy.outcome()).toEqual({ ineligible: 0, deactivated: 0, deactivationFailed: 0, leftOut: 0 });
+    expect(strategy.outcome()).toEqual({ ineligible: 0, deactivated: 0, notInTarget: 0, deactivationFailed: 0, leftOut: 0 });
   });
 
   it('gives the underlying strategy only the eligible people', async () => {
@@ -115,7 +116,7 @@ describe('EligibilityDeltaStrategy', () => {
 
       expect(written.get('U1')).toBe('h-U1');
       expect(written.get('U2')).toBe('DELETED:h-old');
-      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 1, deactivationFailed: 0, leftOut: 0 });
+      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 1, notInTarget: 0, deactivationFailed: 0, leftOut: 0 });
     });
 
     it('keeps their baseline record as it is when the deactivation fails, so the next run tries again', async () => {
@@ -126,7 +127,7 @@ describe('EligibilityDeltaStrategy', () => {
       const written = await writeBaseline(strategy, [ person ]);
 
       expect(written.get('U2')).toBe('h-old');
-      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 0, deactivationFailed: 1, leftOut: 0 });
+      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 0, notInTarget: 0, deactivationFailed: 1, leftOut: 0 });
     });
 
     it('replaces their record in a removal list the underlying strategy computed (an unchunked run)', async () => {
@@ -150,6 +151,29 @@ describe('EligibilityDeltaStrategy', () => {
       expect(markDeleted).toHaveBeenCalledWith([ 'U2' ]);
     });
 
+    it('is marked DELETED: when the target has no such person, so is not deactivated again', async () => {
+      const strategy = build();
+      const person = ineligible('U2', 'No person type', 'h-new');
+      const delta = await computeDelta(strategy, [ person ]);
+      deactivationFoundNobody(delta.removed[0]);
+
+      const written = await writeBaseline(strategy, [ person ]);
+
+      expect(written.get('U2')).toBe('DELETED:h-old');
+      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 0, notInTarget: 1, deactivationFailed: 0, leftOut: 0 });
+    });
+
+    it('is marked in DynamoDB storage by markDeleted() when the target has no such person', async () => {
+      const strategy = build({ dynamoDb: true });
+      const delta = await computeDelta(strategy, [ ineligible('U2') ]);
+      deactivationFoundNobody(delta.removed[0]);
+
+      const written = await writeBaseline(strategy, [ ineligible('U2') ]);
+
+      expect(written.size).toBe(0);
+      expect(markDeleted).toHaveBeenCalledWith([ 'U2' ]);
+    });
+
     it('is not marked in DynamoDB storage when the deactivation fails', async () => {
       const strategy = build({ dynamoDb: true });
       await computeDelta(strategy, [ ineligible('U2') ]);
@@ -170,7 +194,7 @@ describe('EligibilityDeltaStrategy', () => {
       expect(existenceOf).not.toHaveBeenCalled();
       const written = await writeBaseline(strategy, [ eligible('U1'), ineligible('U2') ]);
       expect([ ...written.keys() ]).toEqual([ 'U1' ]);
-      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 0, deactivationFailed: 0, leftOut: 1 });
+      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 0, notInTarget: 0, deactivationFailed: 0, leftOut: 1 });
     });
 
     it('is left out when their record is DELETED:, which stays as it is', async () => {
@@ -210,7 +234,7 @@ describe('EligibilityDeltaStrategy', () => {
       const written = await writeBaseline(strategy, [ ineligible('U2') ]);
 
       expect(written.size).toBe(0);
-      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 1, deactivationFailed: 0, leftOut: 0 });
+      expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 1, notInTarget: 0, deactivationFailed: 0, leftOut: 0 });
     });
 
     it('looks up a person whose record is DELETED:, and leaves the marker as it is', async () => {
@@ -251,7 +275,32 @@ describe('EligibilityDeltaStrategy', () => {
     const delta = await computeDelta(strategy, [ eligible('U1'), ineligible('U2'), ineligible('U3'), ineligible('U4'), ineligible('U5') ]);
     deactivationSucceeded(delta.removed.find(fs => fs.fieldValues[0].sourceIdentifier === 'U2')!);
 
-    expect(strategy.outcome()).toEqual({ ineligible: 4, deactivated: 1, deactivationFailed: 1, leftOut: 2 });
+    expect(strategy.outcome()).toEqual({ ineligible: 4, deactivated: 1, notInTarget: 0, deactivationFailed: 1, leftOut: 2 });
+  });
+
+  it('counts nobody found in the target apart from the deactivated and the failed', async () => {
+    baseline.set('U2', 'h-2');
+    baseline.set('U3', 'h-3');
+    baseline.set('U4', 'h-4');
+    const strategy = build();
+    const delta = await computeDelta(strategy, [ ineligible('U2'), ineligible('U3'), ineligible('U4') ]);
+    const removed = (id: string) => delta.removed.find(fs => fs.fieldValues[0].sourceIdentifier === id)!;
+    deactivationSucceeded(removed('U2'));
+    deactivationFoundNobody(removed('U3'));
+
+    expect(strategy.outcome()).toEqual({ ineligible: 3, deactivated: 1, notInTarget: 1, deactivationFailed: 1, leftOut: 0 });
+    const written = await writeBaseline(strategy, [ ineligible('U2'), ineligible('U3'), ineligible('U4') ]);
+    expect(written.get('U2')).toBe('DELETED:h-2');
+    expect(written.get('U3')).toBe('DELETED:h-3');
+    expect(written.get('U4')).toBe('h-4');
+  });
+
+  it('ignores a not-found deactivation of someone it did not deactivate', async () => {
+    const strategy = build();
+    await computeDelta(strategy, [ ineligible('U2') ]);
+    deactivationFoundNobody(stored('U2', 'h'));
+
+    expect(strategy.outcome()).toEqual({ ineligible: 1, deactivated: 0, notInTarget: 0, deactivationFailed: 0, leftOut: 1 });
   });
 
   it('passes every write through when the last delta had no ineligible people', async () => {

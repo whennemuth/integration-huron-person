@@ -22,11 +22,13 @@ export type PrimaryKey = { field: string, value: string };
  *
  * Deletions are kept apart (deactivatedKeys()), not among the changes: person history records deactivations itself
  * (DynamoDBDeltaStorage.markDeleted()), and EligibilityDeltaStrategy marks a deactivated ineligible person
- * DELETED: in the baseline only when their deactivation succeeded.
+ * DELETED: in the baseline only when their deactivation succeeded, or failed only because the target has no
+ * such person (notInTargetKeys()).
  */
 export class PushedChanges implements PushRecorder {
   private readonly pushes: { record: FieldSet, changeType: PushedChangeType }[] = [];
   private readonly deactivations: FieldSet[] = [];
+  private readonly notInTarget: FieldSet[] = [];
 
   recordSuccess(record: FieldSet, crud: CrudOperation): void {
     if (crud === CrudOperation.CREATE) {
@@ -40,10 +42,26 @@ export class PushedChanges implements PushRecorder {
     }
   }
 
+  recordNotInTarget(record: FieldSet): void {
+    this.notInTarget.push(record);
+  }
+
   /** The primary key values of the people a successful delete (a soft delete: deactivation) was recorded for */
   deactivatedKeys(primaryKeyFields?: Set<string>): Set<string> {
+    return PushedChanges.keysOf(this.deactivations, primaryKeyFields);
+  }
+
+  /**
+   * The primary key values of the people whose delete failed only because the target has no such person
+   * (isSoftDeleteNotInTarget)
+   */
+  notInTargetKeys(primaryKeyFields?: Set<string>): Set<string> {
+    return PushedChanges.keysOf(this.notInTarget, primaryKeyFields);
+  }
+
+  private static keysOf(records: FieldSet[], primaryKeyFields?: Set<string>): Set<string> {
     const keys = new Set<string>();
-    for (const record of this.deactivations) {
+    for (const record of records) {
       const key = PushedChanges.primaryKeyOf(record, primaryKeyFields);
       if (key) {
         keys.add(key.value);

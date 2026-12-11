@@ -134,6 +134,34 @@ export CHUNK_COMPILER_OUTPUT_FILE="all-personids.txt"
 npx ts-node src/miscellaneous/chunk-processing/ChunkCompiler.ts
 ```
 
+### ChunkGuestUntilSurvey.ts
+
+Surveys `affiliateInfo.guestUntil` across the chunk files of a sync run, by default the most recent run of a sync
+type (the last `chunks/{syncType}/{timestamp}/` directory in the bucket). It reports how many people have an
+`affiliateType`, how many have a `guestUntil`, the shapes those values come in (digits shown as `9`, so `20261231` is
+`99999999`) with a few examples each, how many `parseCdmDate` reads and how many are past, and how many people
+`qualifiesAsAffiliate` accepts. `assignmentEndDate`, documented with the same CDM source field, is surveyed alongside.
+
+**Use Case**: "Confirm the format CDM sends guestUntil in, and how many current guests there are"
+
+**Features**:
+- Finds the latest run itself when no key is given
+- Reads records that S3 Select splits across two result events
+- Writes the full report as JSON (directories created as needed) and logs a summary
+
+**Environment Variables**:
+- `CHUNK_GUEST_UNTIL_SURVEY_BUCKET` - S3 bucket name
+- `CHUNK_GUEST_UNTIL_SURVEY_KEY` - Optional: a run directory (ending with `/`) or a single chunk file. Blank: the latest run
+- `CHUNK_GUEST_UNTIL_SURVEY_SYNC_TYPE` - Sync type whose latest run is surveyed (default: `person-full`)
+- `CHUNK_GUEST_UNTIL_SURVEY_REGION` - AWS region (default: `us-east-2`)
+- `CHUNK_GUEST_UNTIL_SURVEY_OUTPUT_FILE` - Local report path (default: `./data/chunk-guest-until-survey.json`)
+
+**Example**:
+```bash
+export CHUNK_GUEST_UNTIL_SURVEY_BUCKET="my-bucket"
+npx ts-node src/miscellaneous/chunk-processing/ChunkGuestUntilSurvey.ts
+```
+
 ## Design Decisions
 
 ### Why Template Method Pattern?

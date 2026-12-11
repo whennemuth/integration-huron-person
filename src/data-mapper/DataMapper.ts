@@ -3,6 +3,7 @@ import { BuCdmCurrentTermsDataSource, Term } from '../data-source/CurrentTermsDa
 import { anyEmpty, getLocalConfig, isEmpty, removeEmptyValues } from '../Utils';
 import { AddressMapper, AddressType } from './DataMapperAddress';
 import { EmailMapper } from './DataMapperEmail';
+import { ineligibilityOf, INELIGIBLE_FIELD } from './DataMapperEligibility';
 import { NameMapper } from './DataMapperName';
 import { loadOrgMap, OrgAssignments, OrgMapper, OrgMappings } from './DataMapperOrg';
 import { TitleMapper } from './DataMapperTitle';
@@ -210,8 +211,11 @@ export class DataMapper implements CoreDataMapper {
           orgHrn: this._orgHrn
         }).getOrgs();
 
-        // Extract skipReason from orgAssignments (set by OrgMapper if applicable)
-        const skipReason = orgAssignments.skipReason;
+        // Whether the person may be synced at all: a person type, and a single bu.edu University email from
+        // VDS that is not excluded. OrgMapper's skip reason, when it gives one, details the missing person type.
+        const ineligibility = ineligibilityOf({
+          personType: orgAssignments.personType, email, noPersonTypeDetail: orgAssignments.skipReason
+        });
 
         // Get the title
         const title = TitleMapper({ 
@@ -244,8 +248,9 @@ export class DataMapper implements CoreDataMapper {
           },
           // Can be included for create, but only impacts put/patch operations to indicate that roles should be appended rather than replaced
           { __arrayFieldOperations: { append: [ 'roles' ] } },
-          // Special field to carry skip reason through the pipeline (not sent to API - will be "skipped")
-          ...(skipReason ? [{ __skipReason: `DEACTIVATE: ${skipReason}` }] : []),
+          // Special field: why the person is ineligible for the sync (not sent to the API, not hashed). The bulk
+          // sync drops them before the delta, deactivating them in the target if they are there.
+          ...(ineligibility ? [{ [INELIGIBLE_FIELD]: ineligibility }] : []),
           // Special field for reactivation: set active=true for UPDATE operations (excluded from hash)
           { __active: true }
         ] as Field[];

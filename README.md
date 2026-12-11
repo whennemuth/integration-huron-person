@@ -630,7 +630,7 @@ A manual run trusting stored hashes doesn't read the target for a person whose s
 doesn't see a change made in the target directly (a person deactivated there stays so): `target` compares
 everyone with the target. A person in the source who can't be mapped (a critical validation error, such as an
 organization not found in the target) is reported as a failed sync and left as they are; only a person gone
-from the source, or one the data mapper finds ineligible (a `DEACTIVATE:` skip reason), is deactivated.
+from the source, or one the data mapper finds ineligible (an `__ineligible` reason: `DataMapperEligibility.ts`), is deactivated.
 
 ## Integration Workflow
 

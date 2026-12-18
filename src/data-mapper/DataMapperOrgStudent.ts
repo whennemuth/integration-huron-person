@@ -1,28 +1,20 @@
 import { Term } from '../data-source/CurrentTermsDataSource';
 import { isEmpty, isNotEmpty } from '../Utils';
+import { Class } from './student/Class';
+import { Semester } from './student/Semester';
 
 /**
- * The student concern of OrgMapper (DataMapperOrg.ts): which of a person's studentInfo semesters are
- * current and enrolled, which of their degree programs are current, the academic group codes those
- * programs contribute, and how those codes are assigned to employer/organization/secondaryUnit/additionalUnit.
+ * The student concern of OrgMapper (DataMapperOrg.ts): which of a person's studentInfo semesters make them a
+ * student (current and enrolled, or in summer the prior spring's), which of their degree programs are current, the
+ * academic group codes those programs contribute, and how those codes are assigned to
+ * employer/organization/secondaryUnit/additionalUnit.
+ *
+ * The class, semester and term rules live in ./student (Class.ts, Semester.ts, TermId.ts); the functions below are
+ * the module's existing interface over them.
  */
 
-/**
- * The formOfStudy values of an enrolled semester. 'ABRD' (Study Abroad) does not count: the requirements' author
- * rejected it.
- */
-export const ENROLLED_FORMS_OF_STUDY: readonly string[] = [ 'ENRL' ];
-
-/** The studentClass enrollmentStatus codes of a class the student is enrolled in. */
-export const ENROLLED_CLASS_STATUSES: readonly string[] = [ 'E' ];
-
-/**
- * The studentClass enrollmentReason codes that keep a class from counting, whatever its status: WDRW (withdrawn)
- * and EWAT (on a wait list: the requirements' author does not count wait-listed classes).
- */
-export const EXCLUDED_CLASS_REASONS: readonly string[] = [ 'WDRW', 'EWAT' ];
-
-const trimmedCode = (value: any): string => `${value?.code ?? ''}`.trim();
+export { ENROLLED_FORMS_OF_STUDY } from './student/Semester';
+export { ENROLLED_CLASS_STATUSES, EXCLUDED_CLASS_REASONS } from './student/Class';
 
 /**
  * Determines if a semester is current based on the currentTerms data.
@@ -33,22 +25,8 @@ const trimmedCode = (value: any): string => `${value?.code ?? ''}`.trim();
  * @param currentTerms - Array of current term data from the system
  * @returns true if the semester is current, false otherwise
  */
-export const isCurrentSemester = (semester: any, currentTerms: Term[]): boolean => {
-  const semesterTermCode = semester?.studentSemesterInfo?.academicTerm?.term?.code;
-  const semesterCareerCode = semester?.studentSemesterInfo?.academicCareer?.code;
-
-  // If either field is missing, we cannot determine if it's current
-  if (!semesterTermCode || !semesterCareerCode) {
-    return false;
-  }
-
-  // Check if this semester matches any current term
-  return currentTerms.some(term =>
-    term.currentInd === 'Y' &&
-    term.term === semesterTermCode &&
-    term.academicCareer === semesterCareerCode
-  );
-};
+export const isCurrentSemester = (semester: any, currentTerms: Term[]): boolean =>
+  new Semester(semester).isCurrent(currentTerms);
 
 /**
  * Determines if a class counts as enrollment: its enrollmentStatus code is one of
@@ -58,11 +36,7 @@ export const isCurrentSemester = (semester: any, currentTerms: Term[]): boolean 
  * @param studentClass - One entry of studentSemesterInfo.studentClass
  * @returns true if the class counts as enrollment, false otherwise
  */
-export const isEnrolledClass = (studentClass: any): boolean => {
-  const status = trimmedCode(studentClass?.enrollmentStatus);
-  const reason = trimmedCode(studentClass?.enrollmentReason);
-  return ENROLLED_CLASS_STATUSES.includes(status) && !EXCLUDED_CLASS_REASONS.includes(reason);
-};
+export const isEnrolledClass = (studentClass: any): boolean => new Class(studentClass).isEnrolledClass();
 
 /**
  * Determines if a semester is enrolled: its formOfStudy (trimmed) is one of ENROLLED_FORMS_OF_STUDY,
@@ -72,17 +46,7 @@ export const isEnrolledClass = (studentClass: any): boolean => {
  * @param semester - Student semester object
  * @returns true if the semester is enrolled, false otherwise
  */
-export const isEnrolledSemester = (semester: any): boolean => {
-  const info = semester?.studentSemesterInfo;
-  const formOfStudy = `${info?.formOfStudy ?? ''}`.trim();
-  if (!ENROLLED_FORMS_OF_STUDY.includes(formOfStudy)) {
-    return false;
-  }
-  const classes = info?.studentClass;
-  // An array in CDM; a single class object is accepted too
-  const classList: any[] = Array.isArray(classes) ? classes : (classes ? [ classes ] : []);
-  return classList.some(studentClass => isEnrolledClass(studentClass));
-};
+export const isEnrolledSemester = (semester: any): boolean => new Semester(semester).isEnrolled();
 
 /**
  * Determines if a degree program is current based on the isCurrentAcademicProgram field.
@@ -97,18 +61,23 @@ export const isCurrentAcademicProgram = (degreeProgram: any): boolean => {
 };
 
 /**
- * Filters a person's semesters to the current, enrolled ones (isCurrentSemester and
- * isEnrolledSemester), warning when there is more than one. A person with none is not a student.
+ * The semesters that make a person a student, warning when there is more than one. A person with none is not a
+ * student.
+ * - The current, enrolled ones (isCurrentSemester and isEnrolledSemester).
+ * - With none of those ("scenario A"), and only then: when a career's current term is a summer term, the enrolled
+ *   semesters of the spring term before it, for that career (Semester.getPriorSpringSemesters). A person who would
+ *   have been a student while that spring term was current stays one through the summer.
  */
-export const getCurrentSemesters = (studentSemester: any[], currentTerms: Term[], personId: string): any[] => {
-  const currentSemesters = studentSemester.filter((semester: any) =>
-    isCurrentSemester(semester, currentTerms) && isEnrolledSemester(semester)
-  );
-
-  if (currentSemesters.length > 1) {
-    console.warn(`⚠ Multiple current semesters found for person ${personId}: ${JSON.stringify(currentSemesters)}`);
+export const getQualifyingSemesters = (studentSemester: any[], currentTerms: Term[], personId: string): any[] => {
+  let semesters = Semester.getCurrentSemesters(studentSemester, currentTerms);
+  if (semesters.length === 0) {
+    semesters = Semester.getPriorSpringSemesters(studentSemester, currentTerms);
   }
-  return currentSemesters;
+
+  if (semesters.length > 1) {
+    console.warn(`⚠ Multiple qualifying semesters found for person ${personId}: ${JSON.stringify(semesters)}`);
+  }
+  return semesters;
 };
 
 /**
@@ -123,15 +92,15 @@ export type StudentOrgCodes = {
 
 /**
  * Collects the academicGroup codes of the current degree programs (isCurrentAcademicProgram === 'Y')
- * of the given current semesters.
+ * of the given qualifying semesters (getQualifyingSemesters).
  */
 export const getStudentOrgCodes = (
-  currentSemesters: any[], orgHrn?: (sourceOrgId: string) => string | undefined
+  qualifyingSemesters: any[], orgHrn?: (sourceOrgId: string) => string | undefined
 ): StudentOrgCodes => {
   const primaryOrgCodes: string[] = [];
   const secondaryOrgCodes: string[] = [];
 
-  for (const semester of currentSemesters) {
+  for (const semester of qualifyingSemesters) {
     const { studentSemesterInfo: { degreeProgram = [] } = {}} = semester;
 
     // Filter to only current academic programs (isCurrentAcademicProgram === 'Y')

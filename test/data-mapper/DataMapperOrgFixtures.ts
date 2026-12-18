@@ -37,6 +37,35 @@ export const createMockCurrentTerms = (): Term[] => [
   }
 ];
 
+// Helper to create current terms in summer: Summer 2026 (2265) is current for UGRD and GRAD, so their prior spring
+// is Spring 2026 (2261); LAW has moved on to Fall 2026 (2268)
+export const createMockSummerCurrentTerms = (): Term[] => [
+  {
+    term: '2265',
+    termDescription: 'Summer 2026',
+    academicCareer: 'UGRD',
+    termBeginDate: '20260518',
+    termEndDate: '20260814',
+    currentInd: 'Y'
+  },
+  {
+    term: '2265',
+    termDescription: 'Summer 2026',
+    academicCareer: 'GRAD',
+    termBeginDate: '20260518',
+    termEndDate: '20260814',
+    currentInd: 'Y'
+  },
+  {
+    term: '2268',
+    termDescription: 'Fall 2026-2027',
+    academicCareer: 'LAW',
+    termBeginDate: '20260701',
+    termEndDate: '20261218',
+    currentInd: 'Y'
+  }
+];
+
 // Helper to create a studentClass entry (enrolled, for ENRL, by default)
 export const createStudentClass = (status: string = 'E', reason: string = 'ENRL') => ({
   enrollmentStatus: { code: status },

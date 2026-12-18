@@ -8,7 +8,7 @@ import { getLocalConfig, isEmpty, isNotEmpty, removeEmptyValues, removeNullValue
 import { TestEnvironment } from 'integration-core';
 import { PERSON_TYPE } from "./DataMapperTitle";
 import { getEmployeeOrgCodes, isActivePosition } from "./DataMapperOrgEmployee";
-import { assignStudentOrgs, getCurrentSemesters, getStudentOrgCodes } from "./DataMapperOrgStudent";
+import { assignStudentOrgs, getQualifyingSemesters, getStudentOrgCodes } from "./DataMapperOrgStudent";
 import { AFFILIATE_ORG_ID, qualifiesAsAffiliate } from "./DataMapperOrgAffiliate";
 
 export type OrgType = { priority: number; type: string; source?: string; }
@@ -45,13 +45,13 @@ const determineSkipReason = (params: {
   hasAffiliate: boolean;
   studentClue: boolean;
   semesterCount: number;
-  currentSemesterCount: number;
+  qualifyingSemesterCount: number;
   admissionHistoryCount: number;
 }): string | undefined => {
-  const { personId, hasEmployee, hasAffiliate, studentClue, semesterCount, currentSemesterCount, admissionHistoryCount } = params;
+  const { personId, hasEmployee, hasAffiliate, studentClue, semesterCount, qualifyingSemesterCount, admissionHistoryCount } = params;
   let skipReason: string | undefined;
 
-  if (semesterCount > 0 && currentSemesterCount === 0) {
+  if (semesterCount > 0 && qualifyingSemesterCount === 0) {
     // Check if this is truly student-only (no employee or affiliate)
     if (!hasEmployee && !hasAffiliate) {
       skipReason = `Student-only with no current term enrollment (personId: ${personId})`;
@@ -139,8 +139,8 @@ export const OrgMapper = (params: OrgMapperParams): { getOrgs: () => OrgAssignme
    * --------------------------------- */
 
   // Load organization from student positions into org list for priority sorting.
-  // Filter to only include current semesters based on currentTerms data
-  const currentSemesters = getCurrentSemesters(studentSemester, currentTerms, personId);
+  // The semesters that make the person a student (getQualifyingSemesters)
+  const qualifyingSemesters = getQualifyingSemesters(studentSemester, currentTerms, personId);
 
   // Check if student-only with no current term enrollment (for skip determination)
   const skipReason = determineSkipReason({
@@ -149,12 +149,12 @@ export const OrgMapper = (params: OrgMapperParams): { getOrgs: () => OrgAssignme
     hasAffiliate: isAffiliate,
     studentClue,
     semesterCount: studentSemester.length,
-    currentSemesterCount: currentSemesters.length,
+    qualifyingSemesterCount: qualifyingSemesters.length,
     admissionHistoryCount: admissionHistory.length,
   });
 
   // Store student org data for use in getOrgs()
-  const studentOrgData = getStudentOrgCodes(currentSemesters, orgHrn);
+  const studentOrgData = getStudentOrgCodes(qualifyingSemesters, orgHrn);
 
   // Add primary codes to orgIdList (for priority sorting)
   for (const code of studentOrgData.primary) {

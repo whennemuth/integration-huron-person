@@ -1,10 +1,12 @@
 import { OrgMapper } from '../../src/data-mapper/DataMapperOrg';
 import {
-  assignStudentOrgs, getCurrentSemesters, getStudentOrgCodes, isCurrentAcademicProgram, isCurrentSemester,
-  isEnrolledClass, isEnrolledSemester
+  assignStudentOrgs, ENROLLED_CLASS_STATUSES, ENROLLED_FORMS_OF_STUDY, EXCLUDED_CLASS_REASONS, getQualifyingSemesters,
+  getStudentOrgCodes, isCurrentAcademicProgram, isCurrentSemester, isEnrolledClass, isEnrolledSemester
 } from '../../src/data-mapper/DataMapperOrgStudent';
 import { Term } from '../../src/data-source/CurrentTermsDataSource';
-import { createActivePosition, createMockCurrentTerms, createStudentClass, createStudentSemester } from './DataMapperOrgFixtures';
+import {
+  createActivePosition, createMockCurrentTerms, createMockSummerCurrentTerms, createStudentClass, createStudentSemester
+} from './DataMapperOrgFixtures';
 
 describe('OrgMapper - student', () => {
   const mockCurrentTerms = createMockCurrentTerms();
@@ -743,20 +745,10 @@ describe('OrgMapper - student', () => {
   });
 
   describe('isCurrentSemester', () => {
+    // The cases are in student/Semester.test.ts (Semester.isCurrent); this checks the function delegates to it
     it('should match a current term on both term and academic career', () => {
       expect(isCurrentSemester(createStudentSemester('2261', 'UGRD', 'CAS'), mockCurrentTerms)).toBe(true);
-    });
-
-    it('should not match a career that is not current in that term', () => {
       expect(isCurrentSemester(createStudentSemester('2261', 'LAW', 'CAS'), mockCurrentTerms)).toBe(false);
-    });
-
-    it('should not match a term whose currentInd is not Y', () => {
-      const terms: Term[] = mockCurrentTerms.map(term => ({ ...term, currentInd: 'N' }));
-      expect(isCurrentSemester(createStudentSemester('2261', 'UGRD', 'CAS'), terms)).toBe(false);
-    });
-
-    it('should not match a semester without term or career codes', () => {
       expect(isCurrentSemester({}, mockCurrentTerms)).toBe(false);
     });
   });
@@ -854,71 +846,88 @@ describe('OrgMapper - student', () => {
     });
   });
 
+  describe('Summer: the prior spring fallback', () => {
+    const summerTerms = createMockSummerCurrentTerms(); // UGRD and GRAD in Summer 2026 (2265), LAW in Fall 2026
+    const mockOrgHrn = (sourceOrgId: string) => `hrn:hrs:orgs:${sourceOrgId}`;
+    const getOrgs = (person: any, currentTerms: Term[] = summerTerms) =>
+      OrgMapper({ person, currentTerms, orgHrn: mockOrgHrn }).getOrgs();
+    const studentOf = (...studentSemester: any[]) => ({ studentInfo: { studentSemester } });
+
+    it('should make a student, with the spring org, of a person enrolled in the prior spring and not in summer', () => {
+      const person = studentOf(createStudentSemester('2261', 'UGRD', 'CAS'), createStudentSemester('2258', 'UGRD', 'ENG'));
+      expect(getOrgs(person)).toEqual({ employer: 'CAS', organization: 'CAS', personType: 'Student' });
+    });
+
+    it('should take the orgs of the summer semester when the person is enrolled in summer', () => {
+      const person = studentOf(createStudentSemester('2261', 'UGRD', 'CAS'), createStudentSemester('2265', 'UGRD', 'ENG'));
+      expect(getOrgs(person)).toEqual({ employer: 'ENG', organization: 'ENG', personType: 'Student' });
+    });
+
+    it('should take only the current programs of the prior spring semester', () => {
+      const person = studentOf(createStudentSemester('2261', 'UGRD', 'CAS', 'N'));
+      expect(getOrgs(person)).toEqual({});
+    });
+
+    it('should take the orgs of the prior spring semesters of two careers', () => {
+      const person = studentOf(createStudentSemester('2261', 'UGRD', 'CAS'), createStudentSemester('2261', 'GRAD', 'MET'));
+      expect(getOrgs(person)).toEqual({ employer: 'CAS', organization: 'CAS', secondaryUnit: 'MET', personType: 'Student' });
+    });
+
+    it('should not make a student of a person whose prior spring semester is not enrolled', () => {
+      const person = studentOf(createStudentSemester('2261', 'UGRD', 'CAS', 'Y', [ createStudentClass('D', 'DROP') ]));
+      expect(getOrgs(person)).toEqual({ skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)' });
+    });
+
+    it('should not make a student of a person enrolled only in an earlier spring', () => {
+      const person = studentOf(createStudentSemester('2251', 'UGRD', 'CAS'));
+      expect(getOrgs(person)).toEqual({ skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)' });
+    });
+
+    it('should not make a student of a spring semester of a career that is not in its summer term', () => {
+      const person = studentOf(createStudentSemester('2261', 'LAW', 'LAW'));
+      expect(getOrgs(person)).toEqual({ skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)' });
+    });
+
+    it('should not fall back to the spring semester outside summer', () => {
+      const fallTerms: Term[] = summerTerms.map(term => ({ ...term, term: '2268' }));
+      const person = studentOf(createStudentSemester('2261', 'UGRD', 'CAS'));
+      expect(getOrgs(person, fallTerms)).toEqual({ skipReason: 'Student-only with no current term enrollment (personId: UNKNOWN)' });
+    });
+
+    it('should still rank an employee above a student by the fallback', () => {
+      const person = {
+        ...studentOf(createStudentSemester('2261', 'UGRD', 'CAS')),
+        employeeInfo: { positions: [ createActivePosition('10003827') ] }
+      };
+      expect(getOrgs(person)).toEqual({ employer: '10003827', organization: '10003827', personType: 'Employee' });
+    });
+  });
+
   describe('isEnrolledClass', () => {
+    // The cases are in student/Class.test.ts (Class.isEnrolledClass); this checks the function delegates to it
     it('should count status E for any reason but WDRW and EWAT', () => {
       expect(isEnrolledClass(createStudentClass('E', 'ENRL'))).toBe(true);
       expect(isEnrolledClass(createStudentClass('E', 'EWAT'))).toBe(false);
-      expect(isEnrolledClass(createStudentClass('E', ' EWAT '))).toBe(false);
-      expect(isEnrolledClass(createStudentClass('E', 'WDRW'))).toBe(false);
-    });
-
-    it('should not count a status other than E', () => {
       expect(isEnrolledClass(createStudentClass('D', 'DROP'))).toBe(false);
-      expect(isEnrolledClass(createStudentClass('D', 'ENRL'))).toBe(false);
-      expect(isEnrolledClass(createStudentClass('W', 'RCMP'))).toBe(false);
-      expect(isEnrolledClass(createStudentClass('', 'ENRL'))).toBe(false);
-    });
-
-    it('should trim codes and compare them exactly', () => {
-      expect(isEnrolledClass(createStudentClass(' E ', 'ENRL '))).toBe(true);
-      expect(isEnrolledClass(createStudentClass('E', ' WDRW '))).toBe(false);
-      expect(isEnrolledClass(createStudentClass('e', 'ENRL'))).toBe(false);
-    });
-
-    it('should count status E with a missing or blank reason', () => {
-      expect(isEnrolledClass({ enrollmentStatus: { code: 'E' } })).toBe(true);
-      expect(isEnrolledClass({ enrollmentStatus: { code: 'E' }, enrollmentReason: null })).toBe(true);
-      expect(isEnrolledClass(createStudentClass('E', ''))).toBe(true);
-    });
-
-    it('should not count a missing class or status', () => {
       expect(isEnrolledClass(undefined)).toBe(false);
-      expect(isEnrolledClass(null)).toBe(false);
-      expect(isEnrolledClass({})).toBe(false);
-      expect(isEnrolledClass({ enrollmentStatus: null, enrollmentReason: { code: 'ENRL' } })).toBe(false);
     });
   });
 
   describe('isEnrolledSemester', () => {
-    const semester = (studentClass: any, formOfStudy: any = 'ENRL') =>
-      createStudentSemester('2261', 'UGRD', 'CAS', 'Y', studentClass, formOfStudy);
-
-    it('should need formOfStudy ENRL, trimmed', () => {
-      expect(isEnrolledSemester(semester([ createStudentClass() ], 'ENRL'))).toBe(true);
-      expect(isEnrolledSemester(semester([ createStudentClass() ], ' ENRL '))).toBe(true);
-      expect(isEnrolledSemester(semester([ createStudentClass() ], 'ABRD'))).toBe(false);
-      expect(isEnrolledSemester(semester([ createStudentClass() ], ''))).toBe(false);
-      expect(isEnrolledSemester(semester([ createStudentClass() ], null))).toBe(false);
-      const noForm: any = semester([ createStudentClass() ]);
-      delete noForm.studentSemesterInfo.formOfStudy;
-      expect(isEnrolledSemester(noForm)).toBe(false);
-    });
-
-    it('should need at least one enrolled class', () => {
-      expect(isEnrolledSemester(semester([ createStudentClass('D', 'DROP'), createStudentClass('E', 'ENRL') ]))).toBe(true);
-      expect(isEnrolledSemester(semester([ createStudentClass('D', 'DROP'), createStudentClass('E', 'WDRW') ]))).toBe(false);
-      expect(isEnrolledSemester(semester([]))).toBe(false);
-      expect(isEnrolledSemester(semester(null))).toBe(false);
-    });
-
-    it('should accept a single class object in place of a list', () => {
-      expect(isEnrolledSemester(semester(createStudentClass('E', 'ENRL')))).toBe(true);
-      expect(isEnrolledSemester(semester(createStudentClass('E', 'WDRW')))).toBe(false);
-    });
-
-    it('should not count a semester without studentSemesterInfo', () => {
-      expect(isEnrolledSemester({})).toBe(false);
+    // The cases are in student/Semester.test.ts (Semester.isEnrolled); this checks the function delegates to it
+    it('should need formOfStudy ENRL and at least one enrolled class', () => {
+      expect(isEnrolledSemester(createStudentSemester('2261', 'UGRD', 'CAS'))).toBe(true);
+      expect(isEnrolledSemester(createStudentSemester('2261', 'UGRD', 'CAS', 'Y', [ createStudentClass('D', 'DROP') ]))).toBe(false);
+      expect(isEnrolledSemester(createStudentSemester('2261', 'UGRD', 'CAS', 'Y', [ createStudentClass() ], 'ABRD'))).toBe(false);
       expect(isEnrolledSemester(undefined)).toBe(false);
+    });
+  });
+
+  describe('constants re-exported from ./student', () => {
+    it('should keep the enrollment constants at their old import path', () => {
+      expect(ENROLLED_FORMS_OF_STUDY).toEqual([ 'ENRL' ]);
+      expect(ENROLLED_CLASS_STATUSES).toEqual([ 'E' ]);
+      expect(EXCLUDED_CLASS_REASONS).toEqual([ 'WDRW', 'EWAT' ]);
     });
   });
 
@@ -931,18 +940,55 @@ describe('OrgMapper - student', () => {
     });
   });
 
-  describe('getCurrentSemesters', () => {
+  describe('getQualifyingSemesters', () => {
     it('should keep only the current semesters', () => {
       const current = createStudentSemester('2261', 'UGRD', 'CAS');
       const past = createStudentSemester('2251', 'UGRD', 'ENG');
-      expect(getCurrentSemesters([ past, current ], mockCurrentTerms, 'P1')).toEqual([ current ]);
+      expect(getQualifyingSemesters([ past, current ], mockCurrentTerms, 'P1')).toEqual([ current ]);
     });
 
     it('should leave out a current semester that is not enrolled', () => {
       const enrolled = createStudentSemester('2261', 'UGRD', 'CAS');
       const dropped = createStudentSemester('2261', 'GRAD', 'ENG', 'Y', [ createStudentClass('D', 'DROP') ]);
       const noClasses = createStudentSemester('2261', 'GRAD', 'SED', 'Y', null);
-      expect(getCurrentSemesters([ dropped, enrolled, noClasses ], mockCurrentTerms, 'P1')).toEqual([ enrolled ]);
+      expect(getQualifyingSemesters([ dropped, enrolled, noClasses ], mockCurrentTerms, 'P1')).toEqual([ enrolled ]);
+    });
+
+    describe('in summer: the prior spring fallback', () => {
+      const summerTerms = createMockSummerCurrentTerms(); // UGRD and GRAD in Summer 2026 (2265), LAW in Fall 2026
+
+      it('should take the enrolled prior spring semesters when there is no current, enrolled one', () => {
+        const spring = createStudentSemester('2261', 'UGRD', 'CAS');
+        const older = createStudentSemester('2258', 'UGRD', 'ENG');
+        expect(getQualifyingSemesters([ older, spring ], summerTerms, 'P1')).toEqual([ spring ]);
+      });
+
+      it('should take the current, enrolled summer semester and not the prior spring', () => {
+        const spring = createStudentSemester('2261', 'UGRD', 'CAS');
+        const summer = createStudentSemester('2265', 'UGRD', 'ENG');
+        expect(getQualifyingSemesters([ spring, summer ], summerTerms, 'P1')).toEqual([ summer ]);
+      });
+
+      it('should fall back when the summer semester is not enrolled', () => {
+        const spring = createStudentSemester('2261', 'UGRD', 'CAS');
+        const droppedSummer = createStudentSemester('2265', 'UGRD', 'ENG', 'Y', [ createStudentClass('D', 'DROP') ]);
+        expect(getQualifyingSemesters([ spring, droppedSummer ], summerTerms, 'P1')).toEqual([ spring ]);
+      });
+
+      it('should find none when the prior spring semester is not enrolled', () => {
+        const droppedSpring = createStudentSemester('2261', 'UGRD', 'CAS', 'Y', [ createStudentClass('D', 'DROP') ]);
+        expect(getQualifyingSemesters([ droppedSpring ], summerTerms, 'P1')).toEqual([]);
+      });
+
+      it('should not fall back for a career whose current term is not a summer term', () => {
+        const lawSpring = createStudentSemester('2261', 'LAW', 'LAW');
+        expect(getQualifyingSemesters([ lawSpring ], summerTerms, 'P1')).toEqual([]);
+      });
+
+      it('should not fall back outside summer', () => {
+        const pastSpring = createStudentSemester('2251', 'UGRD', 'CAS');
+        expect(getQualifyingSemesters([ pastSpring ], mockCurrentTerms, 'P1')).toEqual([]);
+      });
     });
   });
 

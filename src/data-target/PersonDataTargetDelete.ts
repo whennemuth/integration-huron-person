@@ -11,6 +11,22 @@ export type HuronPersonDataTargetDeleteConfig = {
   pushOneParms: PushOneParms;
 }
   
+/**
+ * The failure message of a soft delete of a person the target does not have: the fieldSet carries no HRN, and
+ * looking the person up by sourceIdentifier (inactive people included) succeeded but found nobody. A lookup that
+ * errs fails with a different message, and is not this.
+ */
+export const SOFT_DELETE_NOT_IN_TARGET = 'Cannot perform soft delete: HRN lookup by sourceIdentifier failed';
+
+/**
+ * True if a push result is a soft delete that failed only because the target has no such person
+ * (SOFT_DELETE_NOT_IN_TARGET). It stays a failure in the batch result; callers that keep their own record of who
+ * is in the target (EligibilityDeltaStrategy) can treat it as nothing left to deactivate.
+ */
+export const isSoftDeleteNotInTarget = (result: SinglePushResult | undefined): boolean =>
+  !!result && result.status === Status.FAILURE && result.crud === CrudOperation.DELETE &&
+  result.message === SOFT_DELETE_NOT_IN_TARGET;
+
 export type DeletePersonResult = { 
   response?: PersonPushResponse | any | {}, 
   result?: SinglePushResult 
@@ -167,7 +183,7 @@ export class HuronPersonDataTargetDelete {
               retval = { response };
             }
           } else {
-            const errorMsg = 'Cannot perform soft delete: HRN lookup by sourceIdentifier failed';
+            const errorMsg = SOFT_DELETE_NOT_IN_TARGET;
             console.error(`${errorMsg}:`, getPersonIdentifierInfo(data));
             retval = { 
               result: {

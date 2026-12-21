@@ -1,386 +1,114 @@
 import { EmailMapper } from '../../src/data-mapper/DataMapperEmail';
 
+/**
+ * Only a University email from VDS (EmailTypes priority 5) is ever selected. A person with no such email gets no email,
+ * whatever other emails they have: there is no fallback.
+ */
+const VDS_UNIVERSITY = { type: 'university', source: 'PersonRegistryVDS', address: 'john.doe@bu.edu' };
+
+const emailOf = (person: any) => EmailMapper(person).getEmail();
+
 describe('EmailMapper', () => {
   describe('getEmail', () => {
-    it('should return empty object when no emails are available', () => {
-      const person = {
-        email: []
-      };
 
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
+    describe('no emails', () => {
+      it('should return undefined when there are no emails', () => {
+        expect(emailOf({ email: [] })).toEqual(undefined);
+      });
 
-      expect(result).toEqual(undefined);
+      it('should return undefined when the email property is missing', () => {
+        expect(emailOf({})).toEqual(undefined);
+      });
+
+      it('should return undefined when the email property is null', () => {
+        expect(emailOf({ email: null })).toEqual(undefined);
+      });
     });
 
-    it('should return empty object when email property is missing', () => {
-      const person = {};
+    describe('a University email from VDS', () => {
+      it('should return it when it is the only email', () => {
+        expect(emailOf({ email: [ VDS_UNIVERSITY ] })).toEqual('john.doe@bu.edu');
+      });
 
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
+      it('should select it over every other kind of email, wherever it is in the list', () => {
+        const others = [
+          { type: 'university', source: 'SAP', address: 'sap.university@bu.edu' },
+          { type: 'BUEM', source: 'SAP', address: 'sap.buem@bu.edu' },
+          { type: 'university', source: 'Campus Solutions', address: 'cs.university@bu.edu' },
+          { type: 'BUEM', source: 'Campus Solutions', address: 'cs.buem@bu.edu' },
+          { type: 'BUEM', source: 'PersonRegistryVDS', address: 'vds.buem@bu.edu' },
+          { type: 'personal', source: 'PersonRegistryVDS', address: 'john.doe@gmail.com' },
+          { type: 'PERS', source: 'Campus Solutions', address: 'john.doe@yahoo.com' }
+        ];
+        expect(emailOf({ email: [ ...others, VDS_UNIVERSITY ] })).toEqual('john.doe@bu.edu');
+        expect(emailOf({ email: [ VDS_UNIVERSITY, ...others ] })).toEqual('john.doe@bu.edu');
+      });
 
-      expect(result).toEqual(undefined);
+      it('should select the first of two', () => {
+        const second = { ...VDS_UNIVERSITY, address: 'jdoe2@bu.edu' };
+        expect(emailOf({ email: [ VDS_UNIVERSITY, second ] })).toEqual('john.doe@bu.edu');
+      });
+
+      it('should match the type and the source whatever their case', () => {
+        expect(emailOf({ email: [ { type: 'UNIVERSITY', source: 'personregistryvds', address: 'john.doe@bu.edu' } ] }))
+          .toEqual('john.doe@bu.edu');
+      });
+
+      it('should accept any source the heuristics read as VDS (one containing "vds")', () => {
+        expect(emailOf({ email: [ { type: 'university', source: 'VDS', address: 'john.doe@bu.edu' } ] }))
+          .toEqual('john.doe@bu.edu');
+      });
+
+      it('should skip null entries in the email list', () => {
+        expect(emailOf({ email: [ null, VDS_UNIVERSITY ] })).toEqual('john.doe@bu.edu');
+      });
+
+      it('should return the address as it is: whether it is eligible (bu.edu, not met@bu.edu) is decided elsewhere', () => {
+        expect(emailOf({ email: [ { ...VDS_UNIVERSITY, address: 'met@bu.edu' } ] })).toEqual('met@bu.edu');
+        expect(emailOf({ email: [ { ...VDS_UNIVERSITY, address: 'john.doe@gmail.com' } ] })).toEqual('john.doe@gmail.com');
+      });
+
+      it('should return undefined when it has no address', () => {
+        expect(emailOf({ email: [ { type: 'university', source: 'PersonRegistryVDS' } ] })).toEqual(undefined);
+      });
+
+      it('should return undefined when its address is null', () => {
+        expect(emailOf({ email: [ { ...VDS_UNIVERSITY, address: null } ] })).toEqual(undefined);
+      });
+
+      it('should return an empty address as it is', () => {
+        expect(emailOf({ email: [ { ...VDS_UNIVERSITY, address: '' } ] })).toEqual('');
+      });
     });
 
-    it('should return the single email mapped to Huron structure', () => {
-      const person = {
-        email: [
-          {
-            type: 'university',
-            source: 'SAP',
-            address: 'john.doe@bu.edu'
-          }
-        ]
-      };
+    describe('no University email from VDS: no email, and no fallback to another', () => {
+      it.each([
+        [ 'University from SAP (priority 1)', { type: 'university', source: 'SAP' } ],
+        [ 'BUEM from SAP (priority 2)', { type: 'BUEM', source: 'SAP' } ],
+        [ 'University from Campus Solutions (priority 3)', { type: 'university', source: 'Campus Solutions' } ],
+        [ 'BUEM from Campus Solutions (priority 4)', { type: 'BUEM', source: 'Campus Solutions' } ],
+        [ 'BUEM from VDS (priority 6)', { type: 'BUEM', source: 'PersonRegistryVDS' } ],
+        [ 'University from another source (priority 7)', { type: 'university', source: 'Some Other Source' } ],
+        [ 'University with no source (priority 7)', { type: 'university' } ],
+        [ 'BUEM from another source (priority 8)', { type: 'BUEM', source: 'Some Other Source' } ],
+        [ 'Personal from VDS (priority 9)', { type: 'personal', source: 'PersonRegistryVDS' } ],
+        [ 'PERS from Campus Solutions (priority 9)', { type: 'PERS', source: 'Campus Solutions' } ],
+        [ 'an unknown type', { type: 'UNKNOWN', source: 'Unknown Source' } ]
+      ])('should return undefined for a person whose only email is %s', (_label, email) => {
+        expect(emailOf({ email: [ { ...email, address: 'john.doe@bu.edu' } ] })).toEqual(undefined);
+      });
 
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should select university from SAP (priority 1) over personal from SAP (priority 2)', () => {
-      const person = {
-        email: [
-          {
-            type: 'personal',
-            source: 'SAP',
-            address: 'john.doe@gmail.com'
-          },
-          {
-            type: 'university',
-            source: 'SAP',
-            address: 'john.doe@bu.edu'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should select personal from SAP (priority 2) over BUEM from Campus Solutions (priority 3)', () => {
-      const person = {
-        email: [
-          {
-            type: 'BUEM',
-            source: 'Campus Solutions',
-            address: 'john.doe@bu.edu'
-          },
-          {
-            type: 'personal',
-            source: 'SAP',
-            address: 'john.doe@gmail.com'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      // BUEM from Campus Solutions now has higher priority than PERSONAL from SAP
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should select BUEM from Campus Solutions (priority 3) over PERS from Campus Solutions (priority 4)', () => {
-      const person = {
-        email: [
-          {
-            type: 'PERS',
-            source: 'Campus Solutions',
-            emailAddress: 'john.doe@gmail.com'
-          },
-          {
-            type: 'BUEM',
-            source: 'Campus Solutions',
-            address: 'john.doe@bu.edu'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should select university from SAP (priority 1) over PERS from Campus Solutions (priority 4)', () => {
-      const person = {
-        email: [
-          {
-            type: 'PERS',
-            source: 'Campus Solutions',
-            address: 'john.doe@gmail.com'
-          },
-          {
-            type: 'university',
-            source: 'SAP',
-            address: 'john.doe@bu.edu'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should return first email when no emails match defined types', () => {
-      const person = {
-        email: [
-          {
-            type: 'UNKNOWN',
-            source: 'Unknown Source',
-            address: 'john.doe@unknown.com'
-          },
-          {
-            type: 'OTHER',
-            source: 'Other Source',
-            address: 'john.doe@other.com'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@unknown.com');
-    });
-
-    it('should match emails with correct type but no source requirement', () => {
-      const person = {
-        email: [
-          {
-            type: 'university',
-            source: 'Some Other Source',
-            address: 'john.doe@other.edu'
-          },
-          {
-            type: 'UNKNOWN',
-            source: 'Unknown',
-            address: 'john.doe@unknown.com'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@other.edu');
-    });
-
-    it('should prioritize exact source matches over type-only matches', () => {
-      const person = {
-        email: [
-          {
-            type: 'university',
-            source: 'Some Other Source',
-            address: 'john.doe@other.edu'
-          },
-          {
-            type: 'university',
-            source: 'SAP',
-            address: 'john.doe@bu.edu'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should handle emails with missing source field', () => {
-      const person = {
-        email: [
-          {
-            type: 'UNKNOWN',
-            address: 'john.doe@unknown.com'
-          },
-          {
-            type: 'university',
-            address: 'john.doe@bu.edu'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      // Heuristics now match 'university' type, so it is selected
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should handle emails with missing address', () => {
-      const person = {
-        email: [
-          {
-            type: 'university',
-            source: 'SAP'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual(undefined);
-    });
-
-    it('should handle multiple emails with same priority by selecting first in sorted order', () => {
-      const person = {
-        email: [
-          {
-            type: 'PERS',
-            source: 'Campus Solutions',
-            address: 'john.doe@gmail.com'
-          },
-          {
-            type: 'PERS',
-            source: 'Campus Solutions',
-            address: 'john.doe@personal.com'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      // Both have same priority (4), should return first one after sorting
-      expect(result).toEqual('john.doe@gmail.com');
-    });
-
-    it('should handle mixed matching and non-matching emails', () => {
-      const person = {
-        email: [
-          {
-            type: 'UNKNOWN',
-            source: 'Unknown',
-            address: 'john.doe@unknown.com'
-          },
-          {
-            type: 'university',
-            source: 'SAP',
-            address: 'john.doe@bu.edu'
-          },
-          {
-            type: 'OTHER',
-            source: 'Other',
-            address: 'john.doe@other.com'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should handle empty strings in address field', () => {
-      const person = {
-        email: [
-          {
-            type: 'university',
-            source: 'SAP',
-            address: ''
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('');
-    });
-
-    it('should handle null values in address field', () => {
-      const person = {
-        email: [
-          {
-            type: 'university',
-            source: 'SAP',
-            address: null
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual(undefined);
-    });
-
-    it('should handle emails with different case in type field', () => {
-      const person = {
-        email: [
-          {
-            type: 'UNIVERSITY',
-            source: 'SAP',
-            address: 'john.doe@bu.edu'
-          },
-          {
-            type: 'personal',
-            source: 'SAP',
-            address: 'john.doe@gmail.com'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      // UNIVERSITY (uppercase) now matches via heuristics, so it is selected
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should handle emails with different case in source field', () => {
-      const person = {
-        email: [
-          {
-            type: 'university',
-            source: 'sap',
-            address: 'john.doe@bu.edu'
-          },
-          {
-            type: 'personal',
-            source: 'SAP',
-            address: 'john.doe@gmail.com'
-          }
-        ]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      // university with 'sap' (lowercase) now matches SAP via heuristics, so it is selected
-      expect(result).toEqual('john.doe@bu.edu');
-    });
-
-    it('should handle null email property', () => {
-      const person = {
-        email: null
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual(undefined);
-    });
-
-    it('should handle null values in email array', () => {
-      const person = {
-        email: [null, { type: 'university', source: 'SAP', address: 'john.doe@bu.edu' }]
-      };
-
-      const mapper = EmailMapper(person);
-      const result = mapper.getEmail();
-
-      expect(result).toEqual('john.doe@bu.edu');
+      it('should return undefined for a person with several emails, none of them a University email from VDS', () => {
+        const person = {
+          email: [
+            { type: 'university', source: 'SAP', address: 'john.doe@bu.edu' },
+            { type: 'BUEM', source: 'Campus Solutions', address: 'jdoe@bu.edu' },
+            { type: 'personal', source: 'PersonRegistryVDS', address: 'john.doe@gmail.com' },
+            { type: 'UNKNOWN', source: 'Unknown', address: 'john.doe@unknown.com' }
+          ]
+        };
+        expect(emailOf(person)).toEqual(undefined);
+      });
     });
   });
 });

@@ -11,6 +11,7 @@ import { HuronPersonDataTarget } from './data-target/PersonDataTarget';
 import { IntegratedDeltaClientIdDeltaStrategy } from './delta-strategy/decorators/IntegratedDeltaClientId';
 import { DeltaStrategyFactory } from './delta-strategy/DeltaStrategyFactory';
 import { PushedChangeTypesDeltaStrategy } from './delta-strategy/decorators/PushedChangeTypes';
+import { EligibilityDeltaStrategy, IneligibleOutcome } from './delta-strategy/decorators/Eligibility';
 import { PushedChanges } from './delta-strategy/PushedChanges';
 import { PreviousStateSource, previousStateSourceOf } from './delta-strategy/PreviousStateSource';
 import { AxiosResponseStreamFilter, ResponseProcessor } from './stream/AxiosResponseStreamFilter';
@@ -26,6 +27,13 @@ export { AxiosResponseStreamFilter as PersonDataSourceResponseStreamFilter } fro
  * A single object parameter is used (rather than positional args) so that supplying `error`
  * without `mapped` (or vice versa) is unambiguous. Only runs if provided.
  */
+/**
+ * HuronPersonIntegration.run()'s result: integration-core's, plus what became of the people found ineligible for
+ * the sync (EligibilityDeltaStrategy). Their deactivations are also among the result's removals and successes
+ * (or failures); the people left out are in none of its counts.
+ */
+export type HuronPersonIntegrationResult = IntegrationResult & { ineligible?: IneligibleOutcome };
+
 type PersonRecordProcessor = (record: { raw: any, mapped?: FieldSet, error?: unknown }) => Promise<void>;
 
 type HuronPersonIntegrationParams = {
@@ -154,7 +162,7 @@ class HuronPersonIntegration {
    * @param chunkId - Optional chunk identifier for parallel processing
    * @returns IntegrationResult with processing statistics
    */
-  async run(taskName?: string, chunkId?: string): Promise<IntegrationResult> {
+  async run(taskName?: string, chunkId?: string): Promise<HuronPersonIntegrationResult> {
     // Hoisted so the finally block below can still reach them if execute() throws
     let dataMapper: DataMapper | undefined;
     let timer: Timer | undefined;
@@ -227,7 +235,11 @@ class HuronPersonIntegration {
         lookupPersonInTargetSystemCache,
         ignoreRemovals
       });
-      deltaStrategy = HuronPersonIntegration.recordingPushedChanges(deltaStrategy, type, pushedChanges);
+      // Ineligible people never reach the delta: deactivated in the target if the sync put them there, else left out
+      const eligibility = new EligibilityDeltaStrategy(deltaStrategy, {
+        config, previousStateSource, pushedChanges, lookupPersonInTargetSystemCache
+      });
+      deltaStrategy = HuronPersonIntegration.recordingPushedChanges(eligibility, type, pushedChanges);
 
       const fieldFilterParms = {
         stateMappings: dataMapper.stateMappings,
@@ -247,7 +259,13 @@ class HuronPersonIntegration {
         cleanupPreviousData: (personDeleteType as TargetPersonDeleteType) === HARD ? cleanupPreviousData : false 
       });
       
-      const result = await this.endToEnd.execute();
+      const result: HuronPersonIntegrationResult = await this.endToEnd.execute();
+      result.ineligible = eligibility.outcome();
+      const { ineligible, deactivated, notInTarget, deactivationFailed, leftOut } = result.ineligible;
+      if (ineligible > 0) {
+        console.log(`Ineligible for the sync: ${ineligible} (${deactivated} deactivated, ${notInTarget} not in the target, ` +
+          `${deactivationFailed} failed to deactivate, ${leftOut} left out)`);
+      }
 
       // Add mapping errors to failure count (they were filtered out by DataMapper before reaching EndToEnd)
       const mappingErrorCount = dataMapper.getMappingErrorCount();

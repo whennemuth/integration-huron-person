@@ -31,6 +31,7 @@ export { PersonResponse, ReadPerson, ReadPersonParams, getPersonData, HuronPerso
 export { ReadPeople } from '../src/data-target/crud/ReadPeople';
 export { ListPeople } from '../src/data-target/crud/ListPeople';
 export { HuronPersonDataTarget, PersonPushRequest, PersonPushResponse } from '../src/data-target/PersonDataTarget';
+export { isSoftDeleteNotInTarget, SOFT_DELETE_NOT_IN_TARGET } from '../src/data-target/PersonDataTargetDelete';
 
 // Data mapper exports
 export { DataMapper, getDataMapper, _fieldDefinitions as FieldDefinitions } from '../src/data-mapper/DataMapper';
@@ -44,10 +45,13 @@ export { UpsertDeltaStrategy } from '../src/delta-strategy/decorators/Upsert';
 export { ChunkedDeltaStrategy } from '../src/delta-strategy/decorators/Chunked';
 export { IgnoreRemovalsDeltaStrategy } from '../src/delta-strategy/decorators/IgnoreRemovals';
 export { IntegratedDeltaClientIdDeltaStrategy } from '../src/delta-strategy/decorators/IntegratedDeltaClientId';
+export { EligibilityDeltaStrategy, EligibilityStorage } from '../src/delta-strategy/decorators/Eligibility';
+export type { IneligibleOutcome, EligibilityDeltaStrategyParams } from '../src/delta-strategy/decorators/Eligibility';
+export { ineligibilityOf, ineligibilityReasonOf, INELIGIBLE_EMAILS, INELIGIBLE_FIELD, INELIGIBLE_REASONS, ELIGIBLE_EMAIL_DOMAIN } from '../src/data-mapper/DataMapperEligibility';
 export { PREVIOUS_STATE_SOURCES, isPreviousStateSource, previousStateSourceOf } from '../src/delta-strategy/PreviousStateSource';
 export type { PreviousStateSource, PreviousStateSourceParams } from '../src/delta-strategy/PreviousStateSource';
 
 // Data synchronization exports
 export { SinglePersonSync } from '../src/SyncPerson';
 export { HuronPersonIntegration, PersonRecordProcessor } from '../src/SyncPeople';
-export type { HuronPersonIntegrationParams } from '../src/SyncPeople';
+export type { HuronPersonIntegrationParams, HuronPersonIntegrationResult } from '../src/SyncPeople';

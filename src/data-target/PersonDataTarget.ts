@@ -15,7 +15,7 @@ import { Config, TargetPersonDeleteType } from '../config/Config';
 import { MappingValidator } from '../data-mapper/MappingValidator';
 import { deepClone } from '../Utils';
 import { ApiClientForJWT, EndpointConfigForJWT, ErrorEventDetails, TargetApiErrorEventProcessor } from './ApiClientForJWT';
-import { DeletePersonResult, HuronPersonDataTargetDelete } from './PersonDataTargetDelete';
+import { DeletePersonResult, HuronPersonDataTargetDelete, isSoftDeleteNotInTarget } from './PersonDataTargetDelete';
 import { HuronPersonDataTargetUpdate, UpdatePersonResult } from './PersonDataTargetUpdate';
 import { HuronSchemaBroker, Method, SchemaPath } from './SchemaBroker';
 
@@ -42,6 +42,11 @@ export interface PersonPushResponse {
  */
 export interface PushRecorder {
   recordSuccess(record: FieldSet, crud: CrudOperation): void;
+  /**
+   * Optional: told of each soft delete that failed only because the target has no such person
+   * (isSoftDeleteNotInTarget). The push still counts it as a failure.
+   */
+  recordNotInTarget?(record: FieldSet): void;
 }
 
 /**
@@ -56,7 +61,7 @@ export class HuronPersonDataTarget implements DataTarget {
   private config: Config;
   private hrn: string | undefined;
   private errorEventProcessor: TargetApiErrorEventProcessor | undefined;
-  private lastValidationResult: { result?: SinglePushResult | undefined, deactivate: boolean };
+  private lastValidationFailure: SinglePushResult | undefined;
   private pushRecorder: PushRecorder | undefined;
 
   /**
@@ -101,18 +106,11 @@ export class HuronPersonDataTarget implements DataTarget {
     const { CREATE, UPDATE, DELETE } = CrudOperation;
 
     // Validate the record before attempting to push
-    this.lastValidationResult = this.getValidationFailure({ record: data, crud }) ?? {};
-    const { result:failure, deactivate } = this.lastValidationResult;
-    // CREATE validation failures (including skip/deactivate scenarios) must not proceed to API calls.
-    if (failure && crud === CREATE) {
-      const action = deactivate ? 'Skipped' : 'Cancelled';
-      console.log(`⊘ ${action} ${crud}: ${failure.skipReason}`);
-      return failure;
-    }
-
-    // UPDATE validation failures only short-circuit when they are not deactivation scenarios.
-    if (failure && crud === UPDATE && !deactivate) {
-      console.log(`⊘ Cancelled ${crud}: ${failure.skipReason}`);
+    this.lastValidationFailure = this.getValidationFailure({ record: data, crud });
+    const failure = this.lastValidationFailure;
+    // A CREATE that fails validation must not proceed to API calls.
+    if (failure) {
+      console.log(`⊘ Cancelled ${crud}: ${failure.message}`);
       return failure;
     }
 
@@ -164,12 +162,7 @@ export class HuronPersonDataTarget implements DataTarget {
             break;
 
           case UPDATE:
-            if(deactivate) {
-              await deactivatePerson();
-            }
-            else {
-              await updatePerson();
-            }
+            await updatePerson();
             break;
 
           case DELETE:
@@ -233,6 +226,7 @@ export class HuronPersonDataTarget implements DataTarget {
     
     const successes: SinglePushResult[] = [];
     const failures: SinglePushResult[] = [];
+    // Nothing is skipped (ineligible people never reach the push: EligibilityDeltaStrategy); kept for the result's shape
     const skipped: SinglePushResult[] = [];
     
     // Process records in batches based on configuration
@@ -261,24 +255,11 @@ export class HuronPersonDataTarget implements DataTarget {
         }
 
         const result = await this.pushOne({ data: record, crud });
-        const { result: failure, deactivate } = this.lastValidationResult || {};
-
-        /**
-         * Add to failures if validation fails. For deletes, we want to attempt the
-         * operation even if validation fails, to allow for soft-deletion of records
-         * that may no longer conform to the schema but still need to be deactivated
-         * in the target system
-         */
-        if(failure && crud === UPDATE && !deactivate) {
+        // A CREATE that failed validation was not sent (getValidationFailure()): UPDATEs and DELETEs are not
+        // validated, so a record that no longer conforms to the schema can still be deactivated.
+        const failure = this.lastValidationFailure;
+        if (failure) {
           failures.push(failure);
-          continue;
-        }
-        if(failure && crud === CREATE && !deactivate) {
-          failures.push(failure);
-          continue;
-        }
-        if(deactivate && crud === CREATE) {
-          skipped.push(failure!);
           continue;
         }
 
@@ -289,6 +270,9 @@ export class HuronPersonDataTarget implements DataTarget {
         } else {
           console.error(`✗ Failed ${crud} for: ${JSON.stringify(result)}`);
           failures.push(result);
+          if (crud === DELETE && isSoftDeleteNotInTarget(result)) {
+            this.pushRecorder?.recordNotInTarget?.(record);
+          }
         }
       }
     }
@@ -318,131 +302,69 @@ export class HuronPersonDataTarget implements DataTarget {
   }
 
   /**
-   * The prospective CRUD operation cannot be carried out with a record that would cause the
-   * Huron API to reject the request due to validation errors. In this case, we preemptively 
-   * fail the push of this record and log the validation violations AS IF the API had 
-   * rejected the request.
-   * @param params 
-   * @returns 
+   * A CREATE that the Huron API would reject for validation errors is not sent: the push fails as if the API had
+   * rejected it, and the violations are logged (and passed to the error event processor). An UPDATE may be
+   * partial (PATCH semantics) and a DELETE needs only a key, so neither is validated.
+   * @returns the failure, or undefined when the record may be pushed
    */
-  private getValidationFailure = (params: { record: FieldSet, crud: CrudOperation }): { result?: SinglePushResult | undefined, deactivate: boolean } => {
+  private getValidationFailure = (params: { record: FieldSet, crud: CrudOperation }): SinglePushResult | undefined => {
     const { record, crud } = params;
+    if (crud !== CrudOperation.CREATE) {
+      return undefined;
+    }
     const mappingValidator = new MappingValidator(record);
-    let deactivate: boolean = false;
-
-    if(!mappingValidator.isValidForTarget()) {
-      const shouldValidate = crud === CrudOperation.CREATE || crud === CrudOperation.UPDATE;
-      if(!shouldValidate) {
-        return { deactivate };
-      }
-
-      const pk = record.fieldValues.filter((fv: any) => 'id' in fv || 'hrn' in fv);
-      const sourceIdentifier = record.fieldValues.find((fv: any) => 'sourceIdentifier' in fv)?.sourceIdentifier;
-      const hrn = record.fieldValues.find((fv: any) => 'hrn' in fv)?.hrn;
-      const skipReason = mappingValidator.getSkipReason();
-      
-      // Only log to DynamoDB if this is a genuine error (not a skip scenario)
-      // Skip scenarios are expected/natural and shouldn't be tracked as errors
-      if (skipReason) {
-        deactivate = skipReason.toUpperCase().startsWith('DEACTIVATE');
-
-        // UPDATE validation should only convert to deactivation for explicit DEACTIVATE reasons.
-        // For non-deactivate UPDATE violations, allow update flow to continue (partial PATCH semantics).
-        if (crud === CrudOperation.UPDATE && !deactivate) {
-          return { deactivate: false };
-        }
-      }
-      else if (crud === CrudOperation.UPDATE) {
-        // UPDATEs may legitimately be partial and fail CREATE-level validation checks.
-        // Do not block UPDATE unless there is an explicit deactivation reason.
-        return { deactivate: false };
-      }
-
-      if (crud === CrudOperation.UPDATE && deactivate) {
-        return {
-          result: {
-            status: Status.FAILURE,
-            message: `Validation indicates UPDATE should be deactivated for primary key ${JSON.stringify(pk)}: ${mappingValidator.getViolations().join('; ')}`,
-            timestamp: new Date(),
-            primaryKey: pk,
-            crud,
-            skipReason
-          },
-          deactivate
-        };
-      }
-
-      if (crud === CrudOperation.CREATE && skipReason) {
-        return {
-          result: {
-            status: Status.FAILURE,
-            message: `Validation skipped CREATE for record with primary key ${JSON.stringify(pk)}: ${mappingValidator.getViolations().join('; ')}`,
-            timestamp: new Date(),
-            primaryKey: pk,
-            crud,
-            skipReason
-          },
-          deactivate
-        };
-      }
-
-      if (crud === CrudOperation.CREATE) {
-        // Log the validation error only for genuine failures (not skips)
-        const errMsg = `✗ ${crud} cancelled!`;
-        const info = {
-          primaryKey: pk,
-          reason: '✗ Validation failed',
-          violations: mappingValidator.getViolations()
-        }
-        console.error(`${errMsg}: ${JSON.stringify(info)}`);
-        
-        // Simulate a 400 Bad Request error structure that matches what ApiErrorTracking expects
-        const simulatedError = {
-          message: errMsg,
-          response: {
-            status: 400,
-            statusText: 'Bad Request',
-            data: {
-              errors: [
-                {
-                  status: 400,
-                  internalErrorMessage: mappingValidator.getViolations().join('; '),
-                  incidentId: `VALIDATION-${sourceIdentifier || hrn || 'UNKNOWN'}`,
-                  detail: mappingValidator.getViolations()
-                }
-              ]
-            }
-          }
-        };
-
-        const errorDetails: ErrorEventDetails = {
-          message: `Huron ${crud.toUpperCase()} error: ${mappingValidator.getViolations().join('; ')}`,
-          object: { 
-            hrn, 
-            sourceIdentifier 
-          }
-        };
-
-        // Process the simulated error through errorEventProcessor (logs to console and DynamoDB)
-        this.errorEventProcessor?.process(simulatedError, errorDetails);
-
-        return {
-          result: {
-            status: Status.FAILURE,
-            message: `Validation failed for record with primary key ${JSON.stringify(pk)}: ${mappingValidator.getViolations().join('; ')}`,
-            timestamp: new Date(),
-            primaryKey: pk,
-            crud,
-            skipReason
-          },
-          deactivate
-        };
-      }
-
-      return { deactivate: false };
+    if (mappingValidator.isValidForTarget()) {
+      return undefined;
     }
 
-    return { deactivate };
+    const pk = record.fieldValues.filter((fv: any) => 'id' in fv || 'hrn' in fv);
+    const sourceIdentifier = record.fieldValues.find((fv: any) => 'sourceIdentifier' in fv)?.sourceIdentifier;
+    const hrn = record.fieldValues.find((fv: any) => 'hrn' in fv)?.hrn;
+    const errMsg = `✗ ${crud} cancelled!`;
+    const info = {
+      primaryKey: pk,
+      reason: '✗ Validation failed',
+      violations: mappingValidator.getViolations()
+    }
+    console.error(`${errMsg}: ${JSON.stringify(info)}`);
+    
+    // Simulate a 400 Bad Request error structure that matches what ApiErrorTracking expects
+    const simulatedError = {
+      message: errMsg,
+      response: {
+        status: 400,
+        statusText: 'Bad Request',
+        data: {
+          errors: [
+            {
+              status: 400,
+              internalErrorMessage: mappingValidator.getViolations().join('; '),
+              incidentId: `VALIDATION-${sourceIdentifier || hrn || 'UNKNOWN'}`,
+              detail: mappingValidator.getViolations()
+            }
+          ]
+        }
+      }
+    };
+
+    const errorDetails: ErrorEventDetails = {
+      message: `Huron ${crud.toUpperCase()} error: ${mappingValidator.getViolations().join('; ')}`,
+      object: { 
+        hrn, 
+        sourceIdentifier 
+      }
+    };
+
+    // Process the simulated error through errorEventProcessor (logs to console and DynamoDB)
+    this.errorEventProcessor?.process(simulatedError, errorDetails);
+
+    return {
+      status: Status.FAILURE,
+      message: `Validation failed for record with primary key ${JSON.stringify(pk)}: ${mappingValidator.getViolations().join('; ')}`,
+      timestamp: new Date(),
+      primaryKey: pk,
+      crud
+    };
   }
 
   /**

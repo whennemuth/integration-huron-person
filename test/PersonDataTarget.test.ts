@@ -9,6 +9,7 @@ import {
 import { IApiClient } from '../src/ApiClient';
 import { Config } from '../src/config/Config';
 import { HuronPersonDataTarget, PersonPushResponse } from '../src/data-target/PersonDataTarget';
+import { SOFT_DELETE_NOT_IN_TARGET } from '../src/data-target/PersonDataTargetDelete';
 import { ReadPerson } from '../src/data-target/crud/ReadPerson';
 import { HuronPerson } from '../src/data-target/crud/Person';
 
@@ -861,6 +862,37 @@ describe('HuronPersonDataTarget', () => {
       ]);
     });
 
+    it('tells the push recorder of a delete that found nobody in the target, and still counts it a failure', async () => {
+      const dataTarget = new HuronPersonDataTarget({ config: mockConfig });
+      const id = (record: FieldSet) => record.fieldValues.find((fv: any) => 'sourceIdentifier' in fv)?.sourceIdentifier;
+      const record = (sourceIdentifier: string): FieldSet => ({ fieldValues: [ { sourceIdentifier } ] });
+      const messages: Record<string, string> = {
+        gone: SOFT_DELETE_NOT_IN_TARGET,
+        error: 'Cannot perform soft delete: HRN lookup by sourceIdentifier encountered an error',
+        updateGone: SOFT_DELETE_NOT_IN_TARGET
+      };
+      jest.spyOn(dataTarget, 'pushOne').mockImplementation(async ({ data, crud }: PushOneParms) => {
+        const message = messages[id(data) as string];
+        return { status: message ? Status.FAILURE : Status.SUCCESS, message: message ?? '', crud,
+          timestamp: new Date(), primaryKey: [] };
+      });
+      const recordSuccess = jest.fn();
+      const recordNotInTarget = jest.fn();
+      (dataTarget as any).pushRecorder = { recordSuccess, recordNotInTarget };
+      const removed = [ record('ok'), record('gone'), record('error') ];
+      const updated = [ record('updateGone') ];
+
+      const result = await dataTarget.pushAll({ added: [], updated, removed });
+
+      expect(result.failures).toHaveLength(3);
+      expect(recordNotInTarget.mock.calls).toEqual([ [ removed[1] ] ]);
+      expect(recordSuccess.mock.calls).toEqual([ [ removed[0], CrudOperation.DELETE ] ]);
+
+      // A recorder without recordNotInTarget is told only of successes
+      (dataTarget as any).pushRecorder = { recordSuccess: jest.fn() };
+      await expect(dataTarget.pushAll({ added: [], updated: [], removed: [ record('gone') ] })).resolves.toBeDefined();
+    });
+
     it('takes a push recorder from its parameters', () => {
       const pushRecorder = { recordSuccess: jest.fn() };
       expect((new HuronPersonDataTarget({ config: mockConfig, pushRecorder }) as any).pushRecorder).toBe(pushRecorder);
@@ -1391,163 +1423,13 @@ describe('HuronPersonDataTarget', () => {
     });
   });
 
-  describe('Skip Functionality - Student with No Current Term', () => {
+  describe('Validation failures and the skipped list', () => {
     let mockErrorEventProcessor: { process: jest.Mock };
 
     beforeEach(() => {
       mockErrorEventProcessor = {
         process: jest.fn().mockResolvedValue(undefined)
       };
-    });
-
-    it('should include skipReason when validation fails for student-only with no current term', async () => {
-      const dataTargetWithProcessor = new HuronPersonDataTarget({
-        config: mockConfig,
-        errorEventProcessor: mockErrorEventProcessor
-      });
-      (dataTargetWithProcessor as any).apiClient = mockApiClient;
-
-      // Create a FieldSet with __skipReason indicating student-only with no current term
-      const fieldSetWithSkipReason: FieldSet = {
-        fieldValues: [
-          { id: 'U00173766' },
-          { sourceIdentifier: 'U00173766' },
-          { firstName: 'Test' },
-          { lastName: 'Student' },
-          { __skipReason: 'DEACTIVATE: Student-only with no current term enrollment (personId: U00173766)' }
-          // Missing employer/organization - but should be skipped, not failed
-        ]
-      };
-
-      const params: PushOneParms = {
-        data: fieldSetWithSkipReason,
-        crud: CrudOperation.CREATE
-      };
-
-      const result = await dataTargetWithProcessor.pushOne(params);
-
-      // Verify the result includes skipReason
-      expect(result.status).toBe(Status.FAILURE);
-      expect(result.skipReason).toBe('DEACTIVATE: Student-only with no current term enrollment (personId: U00173766)');
-    });
-
-    it('should add to skipped array in pushAll when skipReason is present', async () => {
-      mockApiClient = new MockApiClient({ hrn: 'hrn:hrs:persons:12345' });
-      (dataTarget as any).apiClient = mockApiClient;
-
-      // Valid record
-      const validRecord = createValidFieldSet({
-        id: 'person-1',
-        firstName: 'Valid',
-        lastName: 'Person'
-      });
-
-      // Record with skipReason
-      const recordWithSkipReason: FieldSet = {
-        fieldValues: [
-          { id: 'U00173766' },
-          { sourceIdentifier: 'U00173766' },
-          { firstName: 'Skip' },
-          { lastName: 'Student' },
-          { __skipReason: 'DEACTIVATE: Student-only with no current term enrollment (personId: U00173766)' }
-        ]
-      };
-
-      // Invalid record (no skipReason)
-      const invalidRecord: FieldSet = {
-        fieldValues: [
-          { id: 'person-3' },
-          { sourceIdentifier: 'person-3' },
-          { lastName: 'Invalid' },
-          { employer: { hrn: 'hrn:hrs:orgs:999' } },
-          { organization: { hrn: 'hrn:hrs:orgs:888' } }
-          // Missing firstName - regular validation failure
-        ]
-      };
-
-      const params: PushAllParms = {
-        added: [validRecord, recordWithSkipReason, invalidRecord],
-        updated: [],
-        removed: []
-      };
-
-      const result = await dataTarget.pushAll(params);
-
-      // Verify counts
-      expect(result.successes?.length).toBe(1); // Valid record
-      expect(result.failures.length).toBe(1);   // Invalid record
-      expect(result.skipped?.length).toBe(1);    // Record with skipReason
-
-      // Verify skipped record has skipReason
-      const skippedRecord = result.skipped?.[0];
-      expect(skippedRecord).toBeDefined();
-      expect(skippedRecord?.skipReason).toBe('DEACTIVATE: Student-only with no current term enrollment (personId: U00173766)');
-      expect(skippedRecord?.status).toBe(Status.FAILURE);
-    });
-
-    it('should include skipped count in batch result message', async () => {
-      mockApiClient = new MockApiClient({ hrn: 'hrn:hrs:persons:12345' });
-      (dataTarget as any).apiClient = mockApiClient;
-
-      const validRecord = createValidFieldSet({
-        id: 'person-1',
-        firstName: 'Valid',
-        lastName: 'Person'
-      });
-
-      const recordWithSkipReason: FieldSet = {
-        fieldValues: [
-          { id: 'U00173766' },
-          { sourceIdentifier: 'U00173766' },
-          { firstName: 'Skip' },
-          { lastName: 'Student' },
-          { __skipReason: 'DEACTIVATE: Student-only with no current term enrollment (personId: U00173766)' }
-        ]
-      };
-
-      const params: PushAllParms = {
-        added: [validRecord, recordWithSkipReason],
-        updated: [],
-        removed: []
-      };
-
-      const result = await dataTarget.pushAll(params);
-
-      // Verify message includes skipped count
-      expect(result.message).toContain('1 successes');
-      expect(result.message).toContain('0 failures');
-      expect(result.message).toContain('1 skipped');
-    });
-
-    it('should not call errorEventProcessor for skipped records', async () => {
-      const dataTargetWithProcessor = new HuronPersonDataTarget({
-        config: mockConfig,
-        errorEventProcessor: mockErrorEventProcessor
-      });
-      mockApiClient = new MockApiClient({ hrn: 'hrn:hrs:persons:12345' });
-      (dataTargetWithProcessor as any).apiClient = mockApiClient;
-
-      const recordWithSkipReason: FieldSet = {
-        fieldValues: [
-          { id: 'U00173766' },
-          { sourceIdentifier: 'U00173766' },
-          { firstName: 'Skip' },
-          { lastName: 'Student' },
-          { __skipReason: 'DEACTIVATE: Student-only with no current term enrollment (personId: U00173766)' }
-        ]
-      };
-
-      const params: PushAllParms = {
-        added: [recordWithSkipReason],
-        updated: [],
-        removed: []
-      };
-
-      await dataTargetWithProcessor.pushAll(params);
-
-      // errorEventProcessor should not be called for skipped records
-      // Skip scenarios are expected/natural and shouldn't be logged to DynamoDB
-      expect(mockErrorEventProcessor.process).not.toHaveBeenCalled();
     });
 
     it('should call errorEventProcessor for regular validation failures (not skipped)', async () => {

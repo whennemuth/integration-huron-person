@@ -134,8 +134,11 @@ describe('DataMapper', () => {
       };
       const result = mapper.map([invalidPerson]);
       
-      // Should not have critical validation error since affiliates are now a fallthrough
-      expect(mapper.criticalValidationErrorMessage).toBeUndefined();
+      // Affiliate is no longer a fallthrough: a person who is no person type has no organization
+      expect(mapper.criticalValidationErrorMessage).toBe('Person record is missing required organization field: 123');
+      expect(result.fieldSets[0].fieldValues).toContainEqual({
+        __ineligible: 'No person type: Non-student with no employee or affiliate info (personId: 123)'
+      });
       
       // Should log a warning about the person being skipped
       expect(consoleWarnSpy).toHaveBeenCalledWith(expect.stringContaining('Person 123:'));
@@ -178,6 +181,7 @@ describe('DataMapper', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'Y',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                   terminationDate: ''
                 },
@@ -190,6 +194,7 @@ describe('DataMapper', () => {
               positionInfo: {
                 BasicData: {
                   mainPernrIndicator: 'N',
+                  sapEmpStatus: { code: '3', description: 'Active' },
                   employmentDate: '20200101',
                 },
                 Department: {
@@ -275,13 +280,13 @@ describe('DataMapper', () => {
           positions: [
             {
               positionInfo: {
-                BasicData: { mainPernrIndicator: 'Y', employmentDate: '20200101', terminationDate: '' },
+                BasicData: { mainPernrIndicator: 'Y', sapEmpStatus: { code: '3' }, employmentDate: '20200101', terminationDate: '' },
                 Department: { organizationalUnit: '10003827' }
               }
             },
             {
               positionInfo: {
-                BasicData: { mainPernrIndicator: 'N', employmentDate: '20200101' },
+                BasicData: { mainPernrIndicator: 'N', sapEmpStatus: { code: '3' }, employmentDate: '20200101' },
                 Department: { organizationalUnit: '20003827' }
               }
             }

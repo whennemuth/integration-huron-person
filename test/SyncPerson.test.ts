@@ -1110,6 +1110,24 @@ describe('SinglePersonSync', () => {
             expect(mockStorage.updatePreviousData).not.toHaveBeenCalled();
           });
 
+        it('deactivates an ineligible person before comparing the stored hash, even when it matches', async () => {
+          const hash = await sourceHash();
+          storeHash(hash);
+          mockDataMapper.getMappedData.mockReturnValue({
+            fieldDefinitions: mockInput.fieldDefinitions,
+            fieldSets: mockInput.fieldSets.map((fs: any) => ({ ...fs, fieldValues: [ ...fs.fieldValues, { __ineligible: 'Email is an excluded address (met@bu.edu)' } ] }))
+          });
+          jest.spyOn(DynamoDBDeltaStorage.prototype, 'markDeleted').mockResolvedValue({ marked: ['U12345678'] });
+          const sync = trustingSync();
+
+          await sync.sync();
+
+          expect(mockStorage.fetchPreviousData).not.toHaveBeenCalled();
+          expect(mockDataTarget.pushOne).toHaveBeenCalledWith(expect.objectContaining({ crud: CrudOperation.DELETE }));
+          expect(mockDataTarget.pushOne).not.toHaveBeenCalledWith(expect.objectContaining({ crud: CrudOperation.UPDATE }));
+          expect(sync.wasDeactivated()).toBe(true);
+        });
+
         it('does not check whether an in-sync person is active in the target', async () => {
           (ReadPerson as jest.Mock).mockImplementation(() => ({
             readPersonBySourceIdentifier: jest.fn().mockResolvedValue([{ hrn: 'hrn:hrs:persons:U12345678', active: false }])
@@ -1152,11 +1170,11 @@ describe('SinglePersonSync', () => {
     describe('a person in the source who cannot be mapped', () => {
       const criticalError = 'Person record is missing required organization field: U12345678';
 
-      /** The data mapper flags a critical validation error, with a skip reason for the person if given */
-      const failMapping = (skipReason?: string) => {
+      /** The data mapper flags a critical validation error, with an ineligibility reason for the person if given */
+      const failMapping = (ineligibility?: string) => {
         mockDataMapper.getMappedData.mockReturnValue({
           fieldDefinitions: mockInput.fieldDefinitions,
-          fieldSets: [{ fieldValues: [{ id: 'U12345678' }, ...(skipReason ? [{ __skipReason: skipReason }] : [])] }]
+          fieldSets: [{ fieldValues: [{ id: 'U12345678' }, ...(ineligibility ? [{ __ineligible: ineligibility }] : [])] }]
         });
         (mockDataMapper as any).criticalValidationErrorMessage = criticalError;
       };
@@ -1204,7 +1222,7 @@ describe('SinglePersonSync', () => {
           hashStorage: { enabled: true, deltaStrategy: { storage: {} } as any, previousStateSource: 'storage' as const }
         }]
       ])('still deactivates a person the data mapper finds ineligible for the target (%s)', async (_label, overrides) => {
-        failMapping('DEACTIVATE: Student-only with no current term enrollment (personId: U12345678)');
+        failMapping('No person type: Student-only with no current term enrollment (personId: U12345678)');
         jest.spyOn(DynamoDBDeltaStorage.prototype, 'markDeleted').mockResolvedValue({ marked: ['U12345678'] });
         const sync = buildSync(overrides);
 

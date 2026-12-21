@@ -139,7 +139,7 @@
     {
       "type": "university",
       "address": "bugs@bu.edu",
-      "source": "SAP"
+      "source": "PersonRegistryVDS"
     },
     {
       "type": "personal",

@@ -84,7 +84,6 @@ export abstract class BuCdmDataSource implements DataSource {
   async fetchRaw(): Promise<any[]> {
     try {
       const timer = new Timer();
-      // The fetch URL's query carries person data (a single person's ?buid=<BUID>), so its values are redacted
       const fetchUrl = loggableUrl(this.getFetchUrl());
       console.log(`Fetching data from: ${JSON.stringify({ sourceName: this.name, fetchUrl })}`);
 

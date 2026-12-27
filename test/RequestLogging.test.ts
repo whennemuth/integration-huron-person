@@ -5,10 +5,10 @@ import { BuCdmPersonDataSource } from '../src/data-source/PersonDataSource';
 import { ApiClientForJWT, EndpointConfigForJWT } from '../src/data-target/ApiClientForJWT';
 
 /**
- * The request clients log each request (and the retry strategy logs a failed one) but must never log the person data
- * that request URLs carry: a person-search filter's name, email or BUID, or the source's ?buid=<BUID>. These tests
- * send requests through real axios, with a stub adapter in place of the network, and look at everything that reaches
- * console.*.
+ * The request clients log each request (and the retry strategy logs a failed one) with its query values, so that the
+ * logs can be searched for a person: a person-search filter's name, email or BUID, or the source's ?buid=<BUID>. They
+ * must never log a credential. These tests send requests through real axios, with a stub adapter in place of the
+ * network, and look at everything that reaches console.*.
  */
 
 const BUID = 'U12345678';
@@ -25,7 +25,7 @@ const PERSON_SEARCH_PARAMS = {
   'pagination[pageSize]': 10
 };
 
-const PERSON_DATA = [BUID, LAST_NAME, EMAIL, encodeURIComponent(EMAIL)];
+const PERSON_DATA = [BUID, LAST_NAME, EMAIL];
 const CREDENTIALS = [API_KEY, JWT];
 
 /** A retry strategy that, like the pipeline's, logs the context of a failed attempt */
@@ -68,10 +68,7 @@ describe('request logging', () => {
 
   const allLogged = () => logged.join('\n');
 
-  const expectNothingSensitiveLogged = () => {
-    const text = allLogged();
-    [...PERSON_DATA, ...CREDENTIALS].forEach(value => expect(text).not.toContain(value));
-  };
+  const expectNoCredentialLogged = () => CREDENTIALS.forEach(value => expect(allLogged()).not.toContain(value));
 
   describe('ApiClientForJWT (target)', () => {
     const jwtClient = (adapter: Adapter, useCustomUrlSerializer: boolean): ApiClientForJWT => {
@@ -92,7 +89,7 @@ describe('request logging', () => {
       return client;
     };
 
-    it.each([true, false])('logs the request with its filter values redacted (custom serializer: %s)', async custom => {
+    it.each([true, false])('logs the request with its filter values (custom serializer: %s)', async custom => {
       let sentUrl = '';
       const client = jwtClient(async config => {
         sentUrl = axios.getUri(config);
@@ -101,34 +98,37 @@ describe('request logging', () => {
 
       await client.get({ url: '/persons', params: PERSON_SEARCH_PARAMS });
 
-      // The request itself still carries the filters
+      // The log decodes the values: the request itself still carries them encoded
       expect(decodeURIComponent(sentUrl)).toContain(`eq:${BUID}`);
+      expect(sentUrl).toContain(encodeURIComponent(EMAIL));
 
       const requestLine = logged.find(line => line.includes('[ApiClientForJWT] Making request to:'));
       expect(requestLine).toBeDefined();
       expect(requestLine).toContain('GET https://huron.example.com/api/persons?');
-      expect(requestLine).toContain('filter[3!sourceIdentifier!and]=[REDACTED]');
-      expectNothingSensitiveLogged();
+      expect(requestLine).toContain(`filter[3!sourceIdentifier!and]=eq:${BUID}`);
+      expect(requestLine).toContain('pagination[pageSize]=10');
+      PERSON_DATA.forEach(value => expect(requestLine).toContain(value));
+      expectNoCredentialLogged();
     });
 
-    it('logs a failed request, its retry context and its error without the filter values', async () => {
+    it('logs a failed request, its retry context and its error without a credential', async () => {
       const client = jwtClient(fail, true);
 
       await expect(client.get({ url: '/persons', params: PERSON_SEARCH_PARAMS })).rejects.toThrow();
 
       expect(allLogged()).toContain('[RetryStrategy] GET /persons failed: 500');
       expect(allLogged()).toContain('[ApiClientForJWT] Error:');
-      expectNothingSensitiveLogged();
+      expectNoCredentialLogged();
     });
 
-    it('redacts query values passed in the url itself', async () => {
+    it('logs query values passed in the url itself', async () => {
       const client = jwtClient(fail, false);
       const url = `/persons?filter[3!sourceIdentifier!and]=eq:${BUID}&filter[1!names.lastName!and]=eq:${LAST_NAME}`;
 
       await expect(client.get({ url })).rejects.toThrow();
 
-      expect(allLogged()).toContain('[RetryStrategy] GET /persons?filter[3!sourceIdentifier!and]=[REDACTED]');
-      expectNothingSensitiveLogged();
+      expect(allLogged()).toContain(`[RetryStrategy] GET ${url} failed: 500`);
+      expectNoCredentialLogged();
     });
   });
 
@@ -148,7 +148,7 @@ describe('request logging', () => {
       return dataSource;
     };
 
-    it('logs the fetch with the buid redacted', async () => {
+    it('logs the fetch with its buid', async () => {
       let sentUrl = '';
       const dataSource = personDataSource(async config => {
         sentUrl = config.url ?? '';
@@ -159,18 +159,19 @@ describe('request logging', () => {
 
       expect(records).toHaveLength(1);
       expect(sentUrl).toContain(`buid=${BUID}`);
-      expect(allLogged()).toContain('"fetchUrl":"https://cdm.example.com/cdm/person?buid=[REDACTED]"');
-      expectNothingSensitiveLogged();
+      expect(allLogged()).toContain(`"fetchUrl":"https://cdm.example.com/cdm/person?buid=${BUID}"`);
+      expectNoCredentialLogged();
     });
 
-    it('logs a failed fetch, its retry context and its error without the buid or API key', async () => {
+    it('logs a failed fetch, its retry context and its error with the buid, without the API key', async () => {
       const dataSource = personDataSource(fail);
 
       await expect(dataSource.fetchRaw()).rejects.toThrow();
 
-      expect(allLogged()).toContain('[RetryStrategy] ApiClientForApiKey GET https://cdm.example.com/cdm/person?buid=[REDACTED] failed: 500');
-      expect(allLogged()).toContain('Failed to fetch data from Boston University CDM Person Data Source:');
-      expectNothingSensitiveLogged();
+      expect(allLogged()).toContain(`[RetryStrategy] ApiClientForApiKey GET https://cdm.example.com/cdm/person?buid=${BUID} failed: 500`);
+      const failure = logged.find(line => line.startsWith('Failed to fetch data from Boston University CDM Person Data Source:'));
+      expect(failure).toContain(`buid=${BUID}`);
+      expectNoCredentialLogged();
     });
   });
 });

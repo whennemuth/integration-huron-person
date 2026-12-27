@@ -106,8 +106,7 @@ export class ApiClientForJWT implements IApiClient {
       }
     }};
 
-    // Add request interceptor for URL logging. Query values (person-search filters on names, emails and BUIDs) are
-    // redacted: only the method, path and parameter names are logged.
+    // Add request interceptor for URL logging: the method and the whole URL, filters included, without credentials
     this.axiosInstance.interceptors.request.use(
       (config: any) => {
         const url = loggableUrl(axios.getUri(config));

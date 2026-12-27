@@ -50,8 +50,7 @@ describe('loggableError', () => {
       timeout: 300000
     });
     expect(described.url).toMatch(/^https:\/\/source\.example\.com\/api\/terms\?/);
-    expect(described.url).toContain(`term=${REDACTED}`);
-    expect(described.url).not.toContain('current');
+    expect(described.url).toContain('term=current');
     expect(described.requestHeaders).toMatchObject({
       Accept: 'application/json',
       'x-api-key': REDACTED,
@@ -147,15 +146,43 @@ describe('redactUrl', () => {
 });
 
 describe('loggableUrl', () => {
+  it('keeps query values, so that the logs can be searched for a person', () => {
+    expect(loggableUrl('https://cdm.example.com/person?buid=U12345678')).toBe('https://cdm.example.com/person?buid=U12345678');
+    expect(loggableUrl('/api/v2/persons?pagination[offset]=2&filter[0!userId!and]=eq:jdoe&filter[1!includeInactive!and]=eq:true'))
+      .toBe('/api/v2/persons?pagination[offset]=2&filter[0!userId!and]=eq:jdoe&filter[1!includeInactive!and]=eq:true');
+  });
+
+  it('decodes the query, so that a search finds a value as it is written', () => {
+    expect(loggableUrl('/persons?filter%5BcontactInformation.email%5D=eq%3Ajdoe%40bu.edu&filter[lastName]=eq:Le%20Pew'))
+      .toBe('/persons?filter[contactInformation.email]=eq:jdoe@bu.edu&filter[lastName]=eq:Le Pew');
+  });
+
+  it('still redacts credentials', () => {
+    expect(loggableUrl('https://cdm.example.com/person?buid=U12345678&api_key=k&access_token=t'))
+      .toBe(`https://cdm.example.com/person?buid=U12345678&api_key=${REDACTED}&access_token=${REDACTED}`);
+  });
+
+  it('stays on one line, and leaves alone a query it cannot decode', () => {
+    expect(loggableUrl('/x?name=a%0D%0Afake%20entry')).toBe('/x?name=a%0D%0Afake entry');
+    expect(loggableUrl('/x?name=100%&buid=U1')).toBe('/x?name=100%&buid=U1');
+  });
+
+  it('keeps an encoded path, and a URL without a query, as they are', () => {
+    expect(loggableUrl('/persons/hrn%3Ahrs%3Apersons%3A1?include=a,b')).toBe('/persons/hrn%3Ahrs%3Apersons%3A1?include=a,b');
+    expect(loggableUrl('https://a.example.com/x')).toBe('https://a.example.com/x');
+  });
+});
+
+describe('loggableUrl, with REDACT_QUERY_VALUES on', () => {
   it('keeps the origin, path and parameter names, and redacts every query value', () => {
-    expect(loggableUrl('https://cdm.example.com/person?buid=U12345678&api_key=k#frag'))
+    expect(loggableUrl('https://cdm.example.com/person?buid=U12345678&api_key=k#frag', true))
       .toBe(`https://cdm.example.com/person?buid=${REDACTED}&api_key=${REDACTED}`);
   });
 
   it('redacts person-search filters, decoding encoded parameter names', () => {
     const url = 'https://huron.example.com/api/persons?filter%5Bnames!lastName%5D=eq%3ADoe'
       + '&filter[contactInformation.email]=eq:jdoe%40bu.edu&filter[sourceIdentifier]=eq:U12345678';
-    const logged = loggableUrl(url);
+    const logged = loggableUrl(url, true);
 
     expect(logged).toBe('https://huron.example.com/api/persons'
       + `?filter[names!lastName]=${REDACTED}&filter[contactInformation.email]=${REDACTED}`
@@ -163,17 +190,17 @@ describe('loggableUrl', () => {
   });
 
   it('names a repeated parameter once', () => {
-    expect(loggableUrl('/x?id=1&id=2')).toBe(`/x?id=${REDACTED}`);
+    expect(loggableUrl('/x?id=1&id=2', true)).toBe(`/x?id=${REDACTED}`);
   });
 
   it('keeps a relative URL relative, and one without a query as it is', () => {
-    expect(loggableUrl('/persons/hrn%3Ahrs%3Apersons%3A1?includeFields=a,b')).toBe(`/persons/hrn%3Ahrs%3Apersons%3A1?includeFields=${REDACTED}`);
-    expect(loggableUrl('https://a.example.com/x')).toBe('https://a.example.com/x');
-    expect(loggableUrl('/relative')).toBe('/relative');
+    expect(loggableUrl('/persons/hrn%3Ahrs%3Apersons%3A1?includeFields=a,b', true)).toBe(`/persons/hrn%3Ahrs%3Apersons%3A1?includeFields=${REDACTED}`);
+    expect(loggableUrl('https://a.example.com/x', true)).toBe('https://a.example.com/x');
+    expect(loggableUrl('/relative', true)).toBe('/relative');
   });
 
   it('drops the query string of a URL that cannot be parsed', () => {
-    expect(loggableUrl('http://[bad/x?buid=U12345678')).toBe(`http://[bad/x?${REDACTED}`);
+    expect(loggableUrl('http://[bad/x?buid=U12345678', true)).toBe(`http://[bad/x?${REDACTED}`);
   });
 });
 

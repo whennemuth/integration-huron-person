@@ -1,17 +1,26 @@
 /**
- * Errors and request URLs as they may safely be logged: one line, and without credentials or query values.
+ * Errors and request URLs as they may safely be logged: one line, and without credentials.
  *
  * Logging an error object as it is (`console.error('...', error)`) prints Node's inspection of it, across many lines,
  * each of which a log stream records as a separate entry. For an AxiosError that inspection includes the request's
  * configuration and headers, so API keys and bearer tokens reach the logs. `JSON.stringify(axiosError)` is no better:
  * it goes through `AxiosError.toJSON()`, which includes `config.headers` too.
  *
- * `loggableError()` describes the error as a plain object, with sensitive headers and fields redacted, every query
- * value redacted, and the request body and auth left out, and returns it as single-line JSON (a stack's newlines
- * escaped). `loggableUrl()` is the URL of a request as it may be logged.
+ * `loggableError()` describes the error as a plain object, with credentials (headers, fields and query parameters)
+ * redacted, and the request body and auth left out, and returns it as single-line JSON (a stack's newlines escaped).
+ * `loggableUrl()` is the URL of a request as it may be logged.
+ *
+ * Person identifiers (BUIDs, names, emails, user ids) are logged on purpose: troubleshooting means searching the logs
+ * for a person. Hiding every query value is still here, but off: see REDACT_QUERY_VALUES.
  */
 
 export const REDACTED = '[REDACTED]';
+
+/**
+ * Whether loggableUrl() hides every query value, not only credentials'. Off, so that the logs can be searched for a
+ * BUID, name, email or user id, and show which page and filters a request asked for. To hide them again, set it to true.
+ */
+export const REDACT_QUERY_VALUES: boolean = false;
 
 /** Names of headers, query parameters and fields whose values are never logged (matched at the end of the name) */
 const SENSITIVE_NAME = /(api[-_]?key|authorization|cookie|password|passwd|secret|token|jwt)$/i;
@@ -70,15 +79,34 @@ export const redactUrl = (url: string): string => {
 };
 
 /**
- * The URL (absolute or relative) as it may be logged: origin and path, the names of its query parameters, and every
- * query value redacted, whatever the parameter is called; any fragment dropped.
- *
- * Query values carry person data as well as credentials: the source's `?buid=<BUID>`, the target's
- * `filter[..lastName..]=eq:<name>`, `filter[contactInformation.email]=...` and `filter[sourceIdentifier]=...`. Use
- * this, not `redactUrl()` (which redacts only credential parameters), to log which request was made.
- * One that can't be parsed keeps only what precedes its query string.
+ * The URL with its query string decoded, so that a log search for `jdoe@bu.edu` finds it (sent as `jdoe%40bu.edu`).
+ * Control characters stay encoded, keeping the log entry to one line, as does a query that can't be decoded.
  */
-export const loggableUrl = (url: string): string => {
+const readableQuery = (url: string): string => {
+  const start = url.indexOf('?');
+  if (start < 0) {
+    return url;
+  }
+  try {
+    const query = decodeURIComponent(url.slice(start)).replace(/[\u0000-\u001f\u007f]/g, encodeURIComponent);
+    return url.slice(0, start) + query;
+  } catch {
+    return url;
+  }
+};
+
+/**
+ * The URL (absolute or relative) of a request as it may be logged: whole, but for the values of credential parameters
+ * (redactUrl()), and with its query string decoded.
+ *
+ * With `redactValues` (REDACT_QUERY_VALUES), its origin and path, the names of its query parameters, and every query
+ * value redacted, whatever the parameter is called; any fragment dropped. One that can't be parsed then keeps only
+ * what precedes its query string.
+ */
+export const loggableUrl = (url: string, redactValues: boolean = REDACT_QUERY_VALUES): string => {
+  if (!redactValues) {
+    return readableQuery(redactUrl(url));
+  }
   try {
     const parsed = new URL(url, RELATIVE_BASE);
     const names = Array.from(new Set(parsed.searchParams.keys()));
@@ -90,7 +118,7 @@ export const loggableUrl = (url: string): string => {
   }
 };
 
-/** The URL an Axios request was sent to: baseURL joined with url (an absolute url stands alone), query values redacted */
+/** The URL an Axios request was sent to, as it may be logged: baseURL joined with url (an absolute url stands alone) */
 const requestUrl = (config: Record<string, any>): string | undefined => {
   const { baseURL, url } = config;
   if (!url && !baseURL) {
@@ -126,9 +154,9 @@ const withoutUndefined = (object: Record<string, unknown>): Record<string, unkno
   Object.fromEntries(Object.entries(object).filter(([, value]) => value !== undefined));
 
 /**
- * The error as a plain object, safe to serialize: for an AxiosError its message, code, request (method, URL with its
- * query values redacted, timeout, redacted headers) and response (status, a redacted, truncated body), never its config's auth or data, or its request
- * and response objects; for any other Error its name, message, stack and cause; anything else as it is.
+ * The error as a plain object, safe to serialize: for an AxiosError its message, code, request (method, loggableUrl(),
+ * timeout, redacted headers) and response (status, a redacted, truncated body), never its config's auth or data, or its
+ * request and response objects; for any other Error its name, message, stack and cause; anything else as it is.
  */
 export const describeError = (error: unknown, depth = 0): unknown => {
   if (isAxiosError(error)) {

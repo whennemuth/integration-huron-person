@@ -35,7 +35,7 @@
   },
   "dataTarget": {
     "endpointConfig": {
-      "baseUrl": "https://bu.hrs-staging.com",
+      "baseUrl": "https://buirbmig.hrs-staging.com",
       "authMethod": "externalToken",
       "externalToken": "your-external-token-here",
       "userId": "bu-sso_wrh@bu.edu",

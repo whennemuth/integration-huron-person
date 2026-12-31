@@ -3,12 +3,18 @@ import { Config, TargetPersonDeleteType } from "../config/Config";
 import { ApiClientForJWT } from "./ApiClientForJWT";
 import { HuronPerson } from "./crud/Person";
 import { ReadPerson } from "./crud/ReadPerson";
+import { isTargetOutage } from "./TargetOutage";
 import { getPersonIdentifierInfo, HuronPersonDataTarget, PersonPushRequest, PersonPushResponse } from "./PersonDataTarget";
+
+/** The API user's Person record, once looked up: undefined if the target has none for them */
+export type ApiUserLookup = { done?: boolean, person?: HuronPerson };
 
 export type HuronPersonDataTargetDeleteConfig = {
   config: Config;
   apiClient: ApiClientForJWT;
   pushOneParms: PushOneParms;
+  /** Share one between the deletes of a batch, so that the API user is looked up once and not for every person */
+  apiUserLookup?: ApiUserLookup;
 }
   
 /**
@@ -29,7 +35,9 @@ export const isSoftDeleteNotInTarget = (result: SinglePushResult | undefined): b
 
 export type DeletePersonResult = { 
   response?: PersonPushResponse | any | {}, 
-  result?: SinglePushResult 
+  result?: SinglePushResult,
+  /** True when the result is a failure caused by a target outage (isTargetOutage) */
+  outage?: boolean
 };
 
 /**
@@ -41,14 +49,15 @@ export type DeletePersonResult = {
 export class HuronPersonDataTargetDelete {
   private config: Config;
   private apiClient: ApiClientForJWT;
-  private apiUserLookup: { lookupResult: HuronPerson | undefined };
+  private apiUserLookup: ApiUserLookup;
   private personRequest: PersonPushRequest;
   private data: FieldSet;
   private crud: CrudOperation;
   private _hrn: string | undefined;
 
   constructor(private params: HuronPersonDataTargetDeleteConfig) {
-    const { config, apiClient, pushOneParms: { data, crud } } = params;
+    const { config, apiClient, pushOneParms: { data, crud }, apiUserLookup = {} } = params;
+    this.apiUserLookup = apiUserLookup;
     this.config = config;
     this.apiClient = apiClient;
     this.data = data;
@@ -62,9 +71,9 @@ export class HuronPersonDataTargetDelete {
    * @returns The Person record of the API user, or undefined if it cannot be determined
    */
   private getApiUser = async (): Promise<HuronPerson | undefined> => {
-    const { config, apiUserLookup: { lookupResult } = {} } = this;
-    if (lookupResult) {
-      return lookupResult;
+    const { config, apiUserLookup } = this;
+    if (apiUserLookup.done) {
+      return apiUserLookup.person;
     }
     const userId = this.apiClient.getUserId();
     if (!userId) {
@@ -72,14 +81,14 @@ export class HuronPersonDataTargetDelete {
       return undefined;
     } 
     const reader = new ReadPerson({ config });
-    const retval = await reader.readPersonByUserId(userId);
+    const retval = await reader.readPersonByUserId(userId); // If this throws, the next delete looks again
+    apiUserLookup.done = true;
     if(retval.length === 0) {
       console.warn(`API user with ID ${userId} not found in Huron. API user-specific operations will not be possible.`);
-      this.apiUserLookup = { lookupResult: undefined };
       return undefined;
     }
-    this.apiUserLookup = { lookupResult: retval[0] };
-    return this.apiUserLookup.lookupResult;
+    apiUserLookup.person = retval[0];
+    return apiUserLookup.person;
   }
 
   public deletePerson = async (): Promise<DeletePersonResult> => {
@@ -199,6 +208,7 @@ export class HuronPersonDataTargetDelete {
           const errorMsg = 'Cannot perform soft delete: HRN lookup by sourceIdentifier encountered an error';
           console.error(`${errorMsg}: ${error.message}`);
           retval = { 
+            outage: isTargetOutage(error),
             result: {
               status: Status.FAILURE,
               message: errorMsg,

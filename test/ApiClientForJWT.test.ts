@@ -74,7 +74,9 @@ describe('ApiClientForJWT', () => {
         timeout: mockConfig.timeout,
         headers: {
           'Content-Type': 'application/json'
-        }
+        },
+        httpAgent: expect.objectContaining({ keepAlive: false }),
+        httpsAgent: expect.objectContaining({ keepAlive: false })
       });
     });
 
@@ -87,7 +89,9 @@ describe('ApiClientForJWT', () => {
         timeout: 30000, // default timeout
         headers: {
           'Content-Type': 'application/json'
-        }
+        },
+        httpAgent: expect.objectContaining({ keepAlive: false }),
+        httpsAgent: expect.objectContaining({ keepAlive: false })
       });
     });
   });

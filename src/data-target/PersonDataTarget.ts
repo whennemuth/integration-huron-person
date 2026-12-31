@@ -15,9 +15,10 @@ import { Config, TargetPersonDeleteType } from '../config/Config';
 import { MappingValidator } from '../data-mapper/MappingValidator';
 import { deepClone } from '../Utils';
 import { ApiClientForJWT, EndpointConfigForJWT, ErrorEventDetails, TargetApiErrorEventProcessor } from './ApiClientForJWT';
-import { DeletePersonResult, HuronPersonDataTargetDelete, isSoftDeleteNotInTarget } from './PersonDataTargetDelete';
+import { ApiUserLookup, DeletePersonResult, HuronPersonDataTargetDelete, isSoftDeleteNotInTarget } from './PersonDataTargetDelete';
 import { HuronPersonDataTargetUpdate, UpdatePersonResult } from './PersonDataTargetUpdate';
 import { HuronSchemaBroker, Method, SchemaPath } from './SchemaBroker';
+import { isTargetOutage, MAX_CONSECUTIVE_OUTAGES, OutageGuard } from './TargetOutage';
 
 /**
  * Request format for pushing person data to Huron API
@@ -62,6 +63,9 @@ export class HuronPersonDataTarget implements DataTarget {
   private hrn: string | undefined;
   private errorEventProcessor: TargetApiErrorEventProcessor | undefined;
   private lastValidationFailure: SinglePushResult | undefined;
+  /** Whether the last pushOne() failed because of a target outage */
+  private lastPushHitOutage = false;
+  private readonly apiUserLookup: ApiUserLookup = {};
   private pushRecorder: PushRecorder | undefined;
 
   /**
@@ -104,6 +108,8 @@ export class HuronPersonDataTarget implements DataTarget {
     const { DRY_RUN='false' } = process.env;
     const dryRun = DRY_RUN.toLowerCase().trim() === 'true';
     const { CREATE, UPDATE, DELETE } = CrudOperation;
+
+    this.lastPushHitOutage = false;
 
     // Validate the record before attempting to push
     this.lastValidationFailure = this.getValidationFailure({ record: data, crud });
@@ -149,9 +155,11 @@ export class HuronPersonDataTarget implements DataTarget {
 
         const deactivatePerson = async () => {
           const deleter = new HuronPersonDataTargetDelete({
-            config: this.config, apiClient: this.apiClient, pushOneParms: params 
+            config: this.config, apiClient: this.apiClient, pushOneParms: params, apiUserLookup: this.apiUserLookup
           });
-          retval = await deleter.deletePerson();
+          const deletion = await deleter.deletePerson();
+          this.lastPushHitOutage = !!deletion.outage;
+          retval = deletion;
           _hrn = deleter.hrn();
         }
 
@@ -203,7 +211,8 @@ export class HuronPersonDataTarget implements DataTarget {
       };
     } 
     catch (error) {
-      const { response } = error as any || {};      
+      const { response } = error as any || {};
+      this.lastPushHitOutage = isTargetOutage(error);
       return {
         status: Status.FAILURE,
         message: this.getResponseData(response?.data) || (error instanceof Error ? error.message : String(error)),
@@ -215,7 +224,25 @@ export class HuronPersonDataTarget implements DataTarget {
   }
 
   /**
-   * Push multiple person records to Huron API in batch
+   * The failure of a person who was not pushed because the target is down. Being a failure, it keeps their new hash out
+   * of hash storage, so a later run tries them again.
+   */
+  private notAttempted = (record: FieldSet, crud: CrudOperation): SinglePushResult => {
+    const sourceIdentifier = record.fieldValues.filter((fv: any) => 'sourceIdentifier' in fv);
+    return {
+      status: Status.FAILURE,
+      message: `Not attempted: the target failed for ${MAX_CONSECUTIVE_OUTAGES} people in a row`,
+      timestamp: new Date(),
+      primaryKey: sourceIdentifier.length > 0
+        ? sourceIdentifier
+        : record.fieldValues.filter((fv: any) => 'id' in fv || 'hrn' in fv),
+      crud
+    };
+  }
+
+  /**
+   * Push multiple person records to Huron API in batch. Once MAX_CONSECUTIVE_OUTAGES people in a row have failed because
+   * of a target outage, the rest are not attempted, and count as failures.
    */
   async pushAll(params: PushAllParms): Promise<BatchPushResult> {
     const { added = [], updated = [], removed = [] } = params;
@@ -234,6 +261,9 @@ export class HuronPersonDataTarget implements DataTarget {
 
     const { CREATE, UPDATE, DELETE } = CrudOperation;
     
+    const outageGuard = new OutageGuard();
+    const notAttempted: SinglePushResult[] = [];
+
     timer.start();
 
     for (let i = 0; i < allRecords.length; i += batchSize) {
@@ -254,6 +284,11 @@ export class HuronPersonDataTarget implements DataTarget {
           crud = DELETE;
         }
 
+        if (outageGuard.tripped) {
+          notAttempted.push(this.notAttempted(record, crud));
+          continue;
+        }
+
         const result = await this.pushOne({ data: record, crud });
         // A CREATE that failed validation was not sent (getValidationFailure()): UPDATEs and DELETEs are not
         // validated, so a record that no longer conforms to the schema can still be deactivated.
@@ -262,6 +297,7 @@ export class HuronPersonDataTarget implements DataTarget {
           failures.push(failure);
           continue;
         }
+        outageGuard.record(this.lastPushHitOutage);
 
         if (result.status === Status.SUCCESS) {
           console.log(`✓ Successfull ${crud} for: ${JSON.stringify(result)}`);
@@ -278,6 +314,12 @@ export class HuronPersonDataTarget implements DataTarget {
     }
 
     timer.stop();
+
+    if (notAttempted.length > 0) {
+      failures.push(...notAttempted);
+      console.error(`✗ The target failed for ${MAX_CONSECUTIVE_OUTAGES} people in a row: ${notAttempted.length} more not attempted: ` +
+        JSON.stringify(notAttempted.map(({ primaryKey, crud }) => ({ ...Object.assign({}, ...primaryKey), crud }))));
+    }
 
     // Determine batch status
     let batchStatus: BatchStatus;

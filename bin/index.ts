@@ -7,7 +7,7 @@ export { ConfigFromEnvironment } from '../src/config/ConfigFromEnvironment';
 
 // General/Interface/Utility exports
 export { IApiClient } from '../src/ApiClient';
-export type { ApiRetryStrategy } from '../src/ApiRetryStrategy';
+export type { ApiRetryOptions, ApiRetryStrategy } from '../src/ApiRetryStrategy';
 export { AxiosResponseStreamFilter, ResponseProcessor } from '../src/stream/AxiosResponseStreamFilter';
 export * from '../src/Utils';
 export { loggableError, loggableUrl, describeError, redactHeaders, redactUrl, REDACTED } from '../src/LoggableError';

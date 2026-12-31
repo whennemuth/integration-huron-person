@@ -2,6 +2,7 @@ import { FieldSet } from 'integration-core';
 import { Config } from '../config/Config';
 import { HuronPerson } from '../data-target/crud/Person';
 import { ReadPerson } from '../data-target/crud/ReadPerson';
+import { isTargetOutage, OutageGuard } from '../data-target/TargetOutage';
 import { loggableError } from '../LoggableError';
 
 /** Whether a person is in the target: found, not found, or unknown because the lookup failed */
@@ -19,9 +20,11 @@ export type TargetExistence = 'exists' | 'absent' | 'unknown';
  *   updated, and one who doesn't fails ("Cannot determine HRN") as a push failure, which keeps their hash out of hash
  *   storage so a later run creates them. A wrongly guessed CREATE would instead be rejected as a duplicate (409) at
  *   best, or create a second record for the person at worst.
+ * - Once several direct lookups in a row fail because of a target outage, the rest are `unknown` without asking.
  */
 export class PersonTargetLookup {
   private readPerson: ReadPerson;
+  private readonly outageGuard = new OutageGuard();
 
   constructor(
     config: Config,
@@ -45,9 +48,18 @@ export class PersonTargetLookup {
       console.log(`  → SourceIdentifier not found in cache for person, querying target system directly...`);
     }
 
+    if (this.outageGuard.tripped) {
+      console.warn(`  → Not looking up person ${PersonTargetLookup.identifierOf(person)}: the target is failing; existence ` +
+        `unknown, so will UPDATE`);
+      return 'unknown';
+    }
+
     try {
-      return await this.lookupPersonInTargetSystem(person) ? 'exists' : 'absent';
+      const found = await this.lookupPersonInTargetSystem(person);
+      this.outageGuard.record(false);
+      return found ? 'exists' : 'absent';
     } catch (error) {
+      this.outageGuard.record(isTargetOutage(error));
       console.warn(`  → Failed to look up person ${PersonTargetLookup.identifierOf(person)} in the target; existence ` +
         `unknown, so will UPDATE (the update re-checks the target, and fails if the person is not there):`, error);
       return 'unknown';

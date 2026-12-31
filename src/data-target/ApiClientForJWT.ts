@@ -1,4 +1,6 @@
 import axios, { AxiosInstance, AxiosResponse } from 'axios';
+import * as http from 'http';
+import * as https from 'https';
 import * as jwt from 'jsonwebtoken';
 import { IApiClient } from '../ApiClient';
 import { Cache } from '../Cache';
@@ -6,7 +8,8 @@ import { ResponseProcessor } from '../stream/AxiosResponseStreamFilter';
 import { AuthBasic, BasicAuthConfig } from './AuthBasic';
 import type { TokenAuthConfig } from './AuthToken';
 import { AuthToken } from './AuthToken';
-import { ApiRetryStrategy } from '../ApiRetryStrategy';
+import { ApiRetryOptions, ApiRetryStrategy } from '../ApiRetryStrategy';
+import { TargetRequestError } from './TargetOutage';
 import { serializeParams } from './UrlSerializer';
 import { loggableError, loggableUrl } from '../LoggableError';
 
@@ -38,6 +41,14 @@ export type EndpointConfigForJWT = {
   useCustomUrlSerializer?: boolean;
 } & (BasicAuthConfig | TokenAuthConfig);
 
+
+/**
+ * Every request gets a connection of its own. Node reuses connections by default, and once Huron has answered a request
+ * with a 5xx, it can go on failing every later request on that connection within milliseconds, while other connections
+ * work. A retry on the same connection would fail the same way.
+ */
+const httpAgent = new http.Agent({ keepAlive: false });
+const httpsAgent = new https.Agent({ keepAlive: false });
 
 /**
  * HTTP client for JWT-authenticated APIs
@@ -80,6 +91,8 @@ export class ApiClientForJWT implements IApiClient {
       headers: {
         'Content-Type': 'application/json',
       },
+      httpAgent,
+      httpsAgent,
       // Conditionally use custom URL serializer for Huron API compatibility
       ...(endpointConfig.useCustomUrlSerializer && {
         paramsSerializer: (params) => serializeParams(params)
@@ -209,9 +222,9 @@ export class ApiClientForJWT implements IApiClient {
   /**
    * Execute a function with retry logic if retry strategy is configured
    */
-  private async executeWithRetry<T>(fn: () => Promise<T>, context: string): Promise<T> {
+  private async executeWithRetry<T>(fn: () => Promise<T>, context: string, options?: ApiRetryOptions): Promise<T> {
     if (this.retryStrategy && typeof this.retryStrategy.executeWithRetry === 'function') {
-      return await this.retryStrategy.executeWithRetry(fn, context);
+      return await this.retryStrategy.executeWithRetry(fn, context, options);
     }
     // No retry strategy configured, execute directly
     return await fn();
@@ -320,7 +333,7 @@ export class ApiClientForJWT implements IApiClient {
     }
     catch (error) {
       this.errorEventProcessor?.process(error, this.errorEventDetails);
-      throw new Error('Axios request failed');
+      throw new TargetRequestError('Axios request failed', error);
     }
 
     if(!params.responseFilter) {
@@ -339,7 +352,8 @@ export class ApiClientForJWT implements IApiClient {
     try {
       return await this.executeWithRetry(
         async () => await this.axiosInstance.post(url, data),
-        `POST ${loggableUrl(url)}`
+        `POST ${loggableUrl(url)}`,
+        { repeatable: false } // May have created its record even though it failed
       );
     }
     catch (error) {

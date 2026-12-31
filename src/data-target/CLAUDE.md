@@ -219,6 +219,19 @@ const targetUsername = configManager
 
 ## Error Handling Patterns
 
+### Target Outages (a 5xx, or no answer)
+`TargetOutage.ts` holds the shared pieces. The incident behind these rules is in integration-huron-person-fargate's
+`docs/TARGET_OUTAGES.md`.
+- **Every request gets its own connection** (`keepAlive: false` in `ApiClientForJWT`). Don't turn reuse back on: after a
+  5xx, Huron can fail every later request on the same connection within milliseconds.
+- **A POST is passed to the retry strategy as `repeatable: false`**: it may have created its record even though it failed.
+  GET and PATCH are repeatable (a PATCH's role `append` is sent again by every ordinary update anyway).
+- **`pushAll()` stops after `MAX_CONSECUTIVE_OUTAGES` people in a row are lost to an outage**, retries included, and
+  returns the rest as failures, so that a later run tries them again. `PersonTargetLookup` stops asking likewise.
+- **Never attach an axios error to an error that may be logged**: it holds the bearer token. `TargetRequestError` carries
+  the status and code only.
+- The API user is looked up once per `HuronPersonDataTarget`, not once per delete (`ApiUserLookup`).
+
 ### AuthToken Failures
 - Invalid credentials → Clear token cache, prompt re-auth
 - Expired token → Trigger refresh automatically
